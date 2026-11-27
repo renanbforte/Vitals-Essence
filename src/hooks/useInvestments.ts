@@ -53,6 +53,8 @@ export interface Investment {
   maturity_date: string | null;    // vencimento
   fgc: boolean;                    // coberto pelo FGC
   ir_type: string;                 // renda_fixa | isento | acoes_fii | custom
+  // Classe na estratégia: reserva | acoes_br | fiis | caixa | rf_dinamica | multimercado | internacional | cripto
+  strategy_class: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -87,6 +89,8 @@ export interface InvestmentInput {
   maturity_date?: string | null;
   fgc?: boolean;
   ir_type?: string;
+  strategy_class?: string | null;
+  priority?: number; // posição na lista; se vazio, vai para o fim
 }
 
 // Categoria opcional para agrupar investimentos (com icone e cor).
@@ -184,7 +188,7 @@ export function useInvestments() {
       recurrence_type: input.recurrence_type || null,
       recurring_months: input.recurring_months ?? null,
       notes: input.notes || null,
-      priority: maxPriority,
+      priority: input.priority ?? maxPriority,
       current_value: input.current_value || 0,
       operating_capital: input.operating_capital || 0,
       is_simulated: input.is_simulated || false,
@@ -202,6 +206,7 @@ export function useInvestments() {
       maturity_date: input.maturity_date || null,
       fgc: input.fgc || false,
       ir_type: input.ir_type || 'renda_fixa',
+      strategy_class: input.strategy_class || null,
     };
     // Grava no banco; avisa em caso de erro ou recarrega a lista em caso de sucesso.
     const { error } = await supabase.from('investments').insert(row);

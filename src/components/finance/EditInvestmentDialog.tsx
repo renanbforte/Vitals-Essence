@@ -17,6 +17,7 @@ import { INDEXERS, type Indexer, type MarketRates } from '@/lib/fixedIncome';
 import { FixedIncomeRates } from './FixedIncomeRates';
 import type { TaxType } from '@/lib/projection';
 import type { Investment, InvestmentInput } from '@/hooks/useInvestments';
+import { CLASS_OPTIONS } from '@/lib/strategy';
 
 // Tipos de IR oferecidos (rótulos amigáveis).
 const IR_TYPES: { value: TaxType; label: string }[] = [
@@ -51,6 +52,7 @@ export function EditInvestmentDialog({ open, onOpenChange, investment, onSubmit,
   const [name, setName] = useState(''); // Nome do investimento
   const [investmentType, setInvestmentType] = useState(''); // Tipo (ex: renda fixa)
   const [objective, setObjective] = useState(''); // Objetivo/finalidade
+  const [strategyClass, setStrategyClass] = useState('none'); // Classe na estratégia ('none' = sem classe)
   const [currentValue, setCurrentValue] = useState(''); // Lucro/rendimento acumulado
   const [operatingCapital, setOperatingCapital] = useState(''); // Capital usado para operar
   const [targetValue, setTargetValue] = useState(''); // Valor da meta
@@ -80,6 +82,7 @@ export function EditInvestmentDialog({ open, onOpenChange, investment, onSubmit,
       setName(investment.name);
       setInvestmentType(investment.investment_type || '');
       setObjective(investment.objective || '');
+      setStrategyClass(investment.strategy_class || 'none');
       setCurrentValue(String(investment.current_value || 0));
       setOperatingCapital(String(investment.operating_capital || 0));
       setTargetValue(String(investment.target_value || 0));
@@ -115,6 +118,7 @@ export function EditInvestmentDialog({ open, onOpenChange, investment, onSubmit,
       name: name.trim(),
       investment_type: investmentType || null,
       objective: objective || null,
+      strategy_class: strategyClass === 'none' ? null : strategyClass,
       current_value: currentValue ? parseFloat(currentValue) : 0,
       operating_capital: operatingCapital ? parseFloat(operatingCapital) : 0,
       target_value: targetValue ? parseFloat(targetValue) : 0,
@@ -170,6 +174,18 @@ export function EditInvestmentDialog({ open, onOpenChange, investment, onSubmit,
                 </Select>
               </div>
             </div>
+
+          {/* Classe na estratégia: liga o investimento à alocação-alvo */}
+          <div>
+            <Label>Classe na estratégia</Label>
+            <Select value={strategyClass} onValueChange={setStrategyClass}>
+              <SelectTrigger><SelectValue placeholder="Sem classe" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Sem classe</SelectItem>
+                {CLASS_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
           </div>
 
           <div className="p-3 rounded-xl bg-[hsl(var(--finance))]/5 border border-[hsl(var(--finance))]/20 space-y-3">

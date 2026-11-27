@@ -13,6 +13,7 @@ import { INDEXERS, type Indexer, type MarketRates } from '@/lib/fixedIncome';
 import { FixedIncomeRates } from './FixedIncomeRates';
 import type { TaxType } from '@/lib/projection';
 import type { InvestmentInput } from '@/hooks/useInvestments';
+import { CLASS_OPTIONS } from '@/lib/strategy';
 
 // Tipos de IR oferecidos no cadastro (rótulos amigáveis).
 const IR_TYPES: { value: TaxType; label: string }[] = [
@@ -43,6 +44,7 @@ export function InvestmentForm({ open, onOpenChange, onSubmit, investmentTypes, 
   const [name, setName] = useState('');
   const [investmentType, setInvestmentType] = useState('');
   const [objective, setObjective] = useState('');
+  const [strategyClass, setStrategyClass] = useState('none'); // classe na estratégia ('none' = sem classe)
   // Renda fixa detalhada (ficha do ativo + como rende e é tributado).
   const [isFixedIncome, setIsFixedIncome] = useState(false);
   const [institution, setInstitution] = useState('');
@@ -109,6 +111,7 @@ export function InvestmentForm({ open, onOpenChange, onSubmit, investmentTypes, 
     setName('');
     setInvestmentType('');
     setObjective('');
+    setStrategyClass('none');
     setCurrentValue('');
     setOperatingCapital('');
     setTargetValue('');
@@ -149,6 +152,7 @@ export function InvestmentForm({ open, onOpenChange, onSubmit, investmentTypes, 
       name: name.trim(),
       investment_type: investmentType || null,
       objective: objective || null,
+      strategy_class: strategyClass === 'none' ? null : strategyClass,
       current_value: currentValue ? parseFloat(currentValue) : 0,
       operating_capital: operatingCapitalValue,
       target_value: targetValue ? parseFloat(targetValue) : 0,
@@ -241,6 +245,18 @@ export function InvestmentForm({ open, onOpenChange, onSubmit, investmentTypes, 
                 </Select>
               </div>
             </div>
+
+          {/* Classe na estratégia: liga o investimento à alocação-alvo */}
+          <div>
+            <Label>Classe na estratégia</Label>
+            <Select value={strategyClass} onValueChange={setStrategyClass}>
+              <SelectTrigger><SelectValue placeholder="Sem classe" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Sem classe</SelectItem>
+                {CLASS_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
           </div>
 
           {/* Moeda estrangeira */}

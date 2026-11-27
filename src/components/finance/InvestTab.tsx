@@ -16,6 +16,7 @@ import { InvestmentForm } from './InvestmentForm';
 import { InvestmentCapacity } from './InvestmentCapacity';
 import { MarketRatesCard } from './MarketRatesCard';
 import { MetasTab } from './MetasTab';
+import { StrategyCard } from './StrategyCard';
 import { FlowSummary } from './FlowSummary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format, parseISO } from 'date-fns';
@@ -41,6 +42,10 @@ interface InvestTabProps {
   // Muda de valor quando um aporte é marcado/desmarcado como pago no Fluxo:
   // serve de gatilho para recarregar a carteira e refletir o novo Capital operacional.
   refreshSignal?: number;
+  // Reserva do cartão "Reserva" (fora da carteira) e mês selecionado no Fluxo:
+  // alimentam o cartão de Estratégia.
+  reserveTotal?: number;
+  selectedMonth?: Date;
   onDeleteTransaction?: (id: string, deleteRelated?: boolean) => void;
   onEditTransaction?: (t: FinancialTransaction) => void;
   onTogglePaid?: (id: string, currentPaid: boolean) => void;
@@ -60,7 +65,7 @@ function formatCurrency(value: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 }
 
-export function InvestTab({ monthlyIncome, monthlyExpenses, investTransactions = [], refreshSignal = 0, onDeleteTransaction, onEditTransaction, onTogglePaid, onScheduleAporte, onRecordInvestmentEntry, onConvertInvestmentTxToReal, onDeleteAporteSeries }: InvestTabProps) {
+export function InvestTab({ monthlyIncome, monthlyExpenses, investTransactions = [], refreshSignal = 0, reserveTotal = 0, selectedMonth, onDeleteTransaction, onEditTransaction, onTogglePaid, onScheduleAporte, onRecordInvestmentEntry, onConvertInvestmentTxToReal, onDeleteAporteSeries }: InvestTabProps) {
   // Busca no banco a lista de investimentos, o total investido e as funcoes
   // para adicionar, atualizar, excluir e aportar valor, alem das listas de
   // tipos e objetivos disponiveis.
@@ -250,6 +255,20 @@ export function InvestTab({ monthlyIncome, monthlyExpenses, investTransactions =
                   )}
                 </CardContent>
               </Card>
+            </motion.div>
+
+            {/* Estratégia: reserva, alocação-alvo, aporte do mês x Fluxo, meta e alerta */}
+            <motion.div variants={fadeUp}>
+              <StrategyCard
+                investments={investments}
+                investTransactions={investTransactions}
+                monthlyIncome={monthlyIncome}
+                monthlyExpenses={monthlyExpenses}
+                extraReserve={reserveTotal}
+                selectedMonth={selectedMonth ?? new Date()}
+                onCreateInvestment={handleCreateInvestment}
+                onSetClass={(id, strategyClass) => updateInvestment(id, { strategy_class: strategyClass })}
+              />
             </motion.div>
 
             {/* Capacidade de investimento */}

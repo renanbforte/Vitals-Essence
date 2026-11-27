@@ -1953,6 +1953,7 @@ export type Database = {
           recurring_months: number | null
           recurring_tx_id: string | null
           start_date: string | null
+          strategy_class: string | null
           target_mode: string
           target_value: number
           tracking_mode: string
@@ -1989,6 +1990,7 @@ export type Database = {
           recurring_months?: number | null
           recurring_tx_id?: string | null
           start_date?: string | null
+          strategy_class?: string | null
           target_mode?: string
           target_value?: number
           tracking_mode?: string
@@ -2025,6 +2027,7 @@ export type Database = {
           recurring_months?: number | null
           recurring_tx_id?: string | null
           start_date?: string | null
+          strategy_class?: string | null
           target_mode?: string
           target_value?: number
           tracking_mode?: string

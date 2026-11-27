@@ -444,7 +444,7 @@ export default function Finance() {
 
             {/* CONTEÚDO DA ABA "INVESTIR": investimentos, metas e simulador (unificados) */}
             <TabsContent value="invest" className="mt-6" key="invest">
-              <InvestTab monthlyIncome={realSummary.income} monthlyExpenses={realSummary.expense} investTransactions={investTransactions} refreshSignal={invRefresh} onDeleteTransaction={deleteTransaction} onEditTransaction={handleEdit} onTogglePaid={handleTogglePaid} onScheduleAporte={scheduleAporte} onRecordInvestmentEntry={recordInvestmentEntry} onConvertInvestmentTxToReal={convertInvestmentTxToReal} onDeleteAporteSeries={deleteAporteSeries} />
+              <InvestTab monthlyIncome={realSummary.income} monthlyExpenses={realSummary.expense} investTransactions={investTransactions} refreshSignal={invRefresh} reserveTotal={totalReserve} selectedMonth={selectedMonth} onDeleteTransaction={deleteTransaction} onEditTransaction={handleEdit} onTogglePaid={handleTogglePaid} onScheduleAporte={scheduleAporte} onRecordInvestmentEntry={recordInvestmentEntry} onConvertInvestmentTxToReal={convertInvestmentTxToReal} onDeleteAporteSeries={deleteAporteSeries} />
             </TabsContent>
 
             {/* CONTEÚDO DA ABA "DESEMPENHO": tabela e gráfico mês a mês (Real/Planejado) */}

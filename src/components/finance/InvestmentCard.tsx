@@ -22,6 +22,7 @@ import { currencySymbol } from '@/lib/exchange';
 import { grossAnnualRate, netAtHorizon, monthsUntil, type Indexer, type MarketRates } from '@/lib/fixedIncome';
 import type { TaxType } from '@/lib/projection';
 import type { Investment, InvestmentInput } from '@/hooks/useInvestments';
+import { classLabel } from '@/lib/strategy';
 
 // Deriva a tributação (IR) a partir do tipo do investimento, para pré-preencher a projeção.
 function taxTypeFor(investmentType: string | null): TaxType {
@@ -180,6 +181,11 @@ export function InvestmentCard({ investment, index, onAddValue, onDelete, onUpda
                     {investment.investment_type && (
                       <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${typeColors[investment.investment_type] || 'bg-muted text-muted-foreground'}`}>
                         {investment.investment_type}
+                      </span>
+                    )}
+                    {investment.strategy_class && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[hsl(var(--finance))]/10 text-[hsl(var(--finance))]" title="Classe na estratégia">
+                        {classLabel(investment.strategy_class)}
                       </span>
                     )}
                     {investment.objective && (
