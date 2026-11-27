@@ -3,17 +3,20 @@
 // ----------------------------------------------------------------------------
 // Card de destaque no topo do módulo: mostra o Saldo Real grande sobre o
 // gradiente verde do tema (como pede o guia de marca) e, abaixo, três chips de
-// vidro translúcido com os números do mês, do patrimônio e da reserva.
+// vidro translúcido: o resultado do mês, o patrimônio e o CAIXA PREVISTO para o
+// fim do mês selecionado (saldo real + tudo que ainda vai entrar e sair até lá).
+// Avançar meses no Fluxo acumula mês a mês nessa conta.
 // ============================================================================
 import { motion } from 'framer-motion';
-import { Wallet, TrendingUp, PiggyBank, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { Wallet, TrendingUp, CalendarClock, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import { formatCurrency } from '@/lib/finance';
 
 interface FinanceHeroProps {
   realBalance: number;   // saldo real total (bancos + pagos/recebidos)
   monthBalance: number;  // saldo do mês (entradas - saídas do mês)
   patrimony: number;     // total investido
-  reserve: number;       // reserva de emergência
+  projectedCash: number; // caixa previsto no fim do mês selecionado
+  monthLabel: string;    // mês selecionado, curto (ex.: "dez/26")
 }
 
 // Um chip de vidro com rótulo e valor, usado na faixa inferior do hero.
@@ -33,7 +36,7 @@ function HeroStat({ icon: Icon, label, value, positive }: {
   );
 }
 
-export function FinanceHero({ realBalance, monthBalance, patrimony, reserve }: FinanceHeroProps) {
+export function FinanceHero({ realBalance, monthBalance, patrimony, projectedCash, monthLabel }: FinanceHeroProps) {
   const monthUp = monthBalance >= 0;
   return (
     <motion.div
@@ -55,11 +58,11 @@ export function FinanceHero({ realBalance, monthBalance, patrimony, reserve }: F
         <span>{monthUp ? '+' : ''}{formatCurrency(monthBalance)} neste mês</span>
       </div>
 
-      {/* Faixa de chips: mês, patrimônio e reserva */}
+      {/* Faixa de chips: mês, patrimônio e caixa previsto */}
       <div className="flex gap-2 mt-4">
         <HeroStat icon={monthUp ? ArrowUpRight : ArrowDownRight} label="Este mês" value={monthBalance} />
         <HeroStat icon={TrendingUp} label="Patrimônio" value={patrimony} />
-        <HeroStat icon={PiggyBank} label="Reserva" value={reserve} />
+        <HeroStat icon={CalendarClock} label={`Caixa em ${monthLabel}`} value={projectedCash} />
       </div>
     </motion.div>
   );

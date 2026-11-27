@@ -7,7 +7,7 @@
 // ============================================================================
 
 // Importações do React (ferramentas para guardar estados e reagir a mudanças)
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ArrowUpDown, TrendingUp, Plus, Settings2, LineChart } from 'lucide-react';
 import { InvestTab } from '@/components/finance/InvestTab';
@@ -27,12 +27,13 @@ import { RealBalanceCard } from '@/components/finance/RealBalanceCard';
 import { FinanceHero } from '@/components/finance/FinanceHero';
 import { BankConnectCard } from '@/components/finance/BankConnectCard';
 import { ReserveCard } from '@/components/finance/ReserveCard';
-import { computeRealBalance } from '@/lib/finance';
+import { computeRealBalance, computePendingNet } from '@/lib/finance';
 import { TransactionList } from '@/components/finance/TransactionList';
 import { TransactionForm } from '@/components/finance/TransactionForm';
 import { CostCenterManager } from '@/components/finance/CostCenterManager';
 import { supabase } from '@/integrations/supabase/client';
 import { endOfMonth, format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
 import type { FinancialTransaction } from '@/hooks/useFinancialFlow';
 
 // Configurações de animação: "stagger" faz os itens de uma lista aparecerem
@@ -122,9 +123,43 @@ export default function Finance() {
     fetchAllPaid();
   }, [fetchAllPaid]);
 
-  // Sempre que os lançamentos do mês mudarem, atualiza também o saldo real
+  // Saldo do que ainda NÃO foi pago/recebido (lançamentos reais) com data até o
+  // fim do mês escolhido. Somado ao saldo real, vira o "caixa previsto" do hero:
+  // avançar 4 meses no Fluxo acumula os 4 meses nessa conta.
+  const [pendingNet, setPendingNet] = useState(0);
+  const pendingReq = useRef(0); // descarta respostas de um mês que já não é o selecionado
+  const fetchPending = useCallback(async () => {
+    if (!user) return;
+    const reqId = ++pendingReq.current;
+    const monthEnd = format(endOfMonth(selectedMonth), 'yyyy-MM-dd');
+    // Paginado: o Supabase devolve no máximo 1000 linhas por consulta.
+    const PAGE = 1000;
+    const rows: { type: 'income' | 'expense'; amount: number; paid: boolean; is_planned: boolean; cost_center_id: string | null }[] = [];
+    for (let page = 0; page < 50; page++) {
+      const { data, error } = await supabase
+        .from('financial_transactions')
+        .select('type, amount, paid, is_planned, cost_center_id')
+        .eq('user_id', user.id)
+        .eq('paid', false)
+        .lte('date', monthEnd)
+        .order('date', { ascending: true })
+        .order('id', { ascending: true })
+        .range(page * PAGE, page * PAGE + PAGE - 1);
+      if (error || !data) break;
+      rows.push(...data.map(t => ({ ...t, type: t.type as 'income' | 'expense' })));
+      if (data.length < PAGE) break;
+    }
+    if (reqId !== pendingReq.current) return;
+    setPendingNet(computePendingNet(rows, reservaCenterIds));
+  }, [user, selectedMonth, reservaCenterIds]);
+
   useEffect(() => {
-    if (!loading) fetchAllPaid();
+    fetchPending();
+  }, [fetchPending]);
+
+  // Sempre que os lançamentos do mês mudarem, atualiza também o saldo real e os pendentes
+  useEffect(() => {
+    if (!loading) { fetchAllPaid(); fetchPending(); }
   }, [transactions, loading]);
 
   // Saldo real total (bancos + pagos/recebidos, fora a reserva) para o hero de topo
@@ -259,6 +294,10 @@ export default function Finance() {
     refetchTransactions();
   }, [user, refetchTransactions]);
 
+  // Caixa previsto no fim do mês selecionado = saldo real + pendentes até lá.
+  const projectedCash = realBalance + pendingNet;
+  const heroMonthLabel = format(selectedMonth, 'MMM/yy', { locale: ptBR });
+
   // --- APARÊNCIA DA TELA (o que o usuário vê) ---
   return (
     <div className="min-h-screen bg-background">
@@ -266,12 +305,13 @@ export default function Finance() {
       <Header title="Financeiro" showBack gradientClass="gradient-finance" />
 
       <main className="container mx-auto px-4 py-6 space-y-5 max-w-3xl">
-        {/* Hero: saldo real em destaque + chips de mês, patrimônio e reserva */}
+        {/* Hero: saldo real em destaque + chips de mês, patrimônio e caixa previsto */}
         <FinanceHero
           realBalance={realBalance}
           monthBalance={realSummary.balance}
           patrimony={totalInvested}
-          reserve={totalReserve}
+          projectedCash={projectedCash}
+          monthLabel={heroMonthLabel}
         />
 
         {/* Conectar banco (Open Finance) — ponto de entrada da conexão automática */}

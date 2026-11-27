@@ -37,3 +37,16 @@ export function computeRealBalance(
   const expense = paid.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
   return initial + income - expense;
 }
+
+// Saldo do que AINDA NÃO foi pago/recebido (lançamentos reais pendentes):
+// entradas a receber menos saídas a pagar. Usa os mesmos filtros do saldo real
+// (ignora planejados e as categorias indicadas), para as duas contas poderem
+// ser somadas: saldo real + pendentes = caixa previsto.
+export function computePendingNet(
+  transactions: Pick<FinancialTransaction, 'type' | 'amount' | 'paid' | 'is_planned' | 'cost_center_id'>[],
+  excludeCostCenterIds: string[] = []
+): number {
+  return transactions
+    .filter(t => !t.paid && !t.is_planned && (!t.cost_center_id || !excludeCostCenterIds.includes(t.cost_center_id)))
+    .reduce((s, t) => s + (t.type === 'income' ? 1 : -1) * (Number(t.amount) || 0), 0);
+}
