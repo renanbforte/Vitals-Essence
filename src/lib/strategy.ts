@@ -10,6 +10,8 @@
 //    alvo (rebalanceamento pelos aportes, quase nunca vendendo).
 //  - Modelo A = ARCA (25% por classe; cripto tirada do internacional).
 //  - Modelo B = Carteira de Valorização em 7 classes.
+//  - Modelo C = Global 45/45/10: 45% Brasil (renda fixa, ações, FIIs), 45%
+//    exterior (S&P 500, ações, REITs) e 10% entre cripto e uma parcela livre.
 //  - Banda: de 0,4x a 1,6x o peso-alvo (no ARCA, 10% a 40%); cripto com teto.
 // ============================================================================
 import { addMonths, format, parseISO } from 'date-fns';
@@ -19,7 +21,12 @@ import type { Investment, InvestmentInput } from '@/hooks/useInvestments';
 // Classes
 // ---------------------------------------------------------------------------
 export type StrategyClassKey =
-  | 'acoes_br' | 'fiis' | 'caixa' | 'rf_dinamica' | 'multimercado' | 'internacional' | 'cripto';
+  | 'acoes_br' | 'fiis' | 'caixa' | 'rf_dinamica' | 'multimercado'
+  | 'internacional' | 'sp500' | 'acoes_ext' | 'reits' | 'cripto' | 'livre';
+
+// Onde a classe fica: Brasil, exterior ou fora dos dois blocos.
+export type StrategyRegion = 'br' | 'ext' | 'outros';
+export const REGION_LABELS: Record<StrategyRegion, string> = { br: 'Brasil', ext: 'Exterior', outros: 'Outros' };
 
 // A reserva de emergência fica FORA da carteira (não entra nos pesos).
 export const RESERVE_KEY = 'reserva';
@@ -31,16 +38,21 @@ export interface StrategyClassDef {
   role: string;       // função da classe na carteira
   reference: string;  // índice usado para medir a queda no alerta
   bar: string;        // cor da barra (classe Tailwind)
+  region: StrategyRegion;
 }
 
 export const STRATEGY_CLASSES: StrategyClassDef[] = [
-  { key: 'acoes_br',      label: 'Ações Brasil',          short: 'Ações BR',  role: 'Crescimento; a classe que mais oscila',        reference: 'Ibovespa',                         bar: 'bg-sky-500' },
-  { key: 'fiis',          label: 'Fundos imobiliários',   short: 'FIIs',      role: 'Renda; costuma cair menos na crise',           reference: 'IFIX',                             bar: 'bg-amber-500' },
-  { key: 'caixa',         label: 'Caixa (pós-fixado)',    short: 'Caixa',     role: 'Estabilidade e munição para comprar na queda', reference: 'Não deveria cair',                 bar: 'bg-emerald-500' },
-  { key: 'rf_dinamica',   label: 'Renda fixa dinâmica',   short: 'RF din.',   role: 'IPCA+ e prefixados; oscila com os juros',      reference: 'IMA-B ou preço do título',         bar: 'bg-teal-500' },
-  { key: 'multimercado',  label: 'Multimercados',         short: 'Multi',     role: 'Gestão ativa em vários mercados',              reference: 'Cota do fundo ou IHFA',            bar: 'bg-fuchsia-500' },
-  { key: 'internacional', label: 'Internacional',         short: 'Exterior',  role: 'Proteção cambial e crescimento de fora',       reference: 'S&P 500 ou índice global, em reais', bar: 'bg-indigo-500' },
-  { key: 'cripto',        label: 'Cripto',                short: 'Cripto',    role: 'Opcionalidade: fatia pequena, risco alto',     reference: 'Bitcoin ou índice de cripto',      bar: 'bg-orange-500' },
+  { key: 'caixa',         label: 'Renda fixa Brasil (caixa)', short: 'Renda fixa', role: 'Estabilidade e munição para comprar na queda', reference: 'Não deveria cair',                   bar: 'bg-emerald-500', region: 'br' },
+  { key: 'acoes_br',      label: 'Ações Brasil',              short: 'Ações BR',   role: 'Crescimento; a classe que mais oscila',        reference: 'Ibovespa',                           bar: 'bg-sky-500',     region: 'br' },
+  { key: 'fiis',          label: 'Fundos imobiliários',       short: 'FIIs',       role: 'Renda; costuma cair menos na crise',           reference: 'IFIX',                               bar: 'bg-amber-500',   region: 'br' },
+  { key: 'rf_dinamica',   label: 'Renda fixa dinâmica',       short: 'RF din.',    role: 'IPCA+ e prefixados; oscila com os juros',      reference: 'IMA-B ou preço do título',           bar: 'bg-teal-500',    region: 'br' },
+  { key: 'multimercado',  label: 'Multimercados',             short: 'Multi',      role: 'Gestão ativa em vários mercados',              reference: 'Cota do fundo ou IHFA',              bar: 'bg-fuchsia-500', region: 'br' },
+  { key: 'internacional', label: 'Internacional',             short: 'Exterior',   role: 'Proteção cambial e crescimento de fora',       reference: 'S&P 500 ou índice global, em reais', bar: 'bg-indigo-500',  region: 'ext' },
+  { key: 'sp500',         label: 'S&P 500',                   short: 'S&P 500',    role: 'As 500 maiores empresas dos EUA, em dólar',    reference: 'S&P 500, em reais',                  bar: 'bg-indigo-500',  region: 'ext' },
+  { key: 'acoes_ext',     label: 'Ações exterior',            short: 'Ações ext.', role: 'Empresas escolhidas uma a uma lá fora',        reference: 'Índice global de ações, em reais',   bar: 'bg-violet-500',  region: 'ext' },
+  { key: 'reits',         label: 'REITs',                     short: 'REITs',      role: 'Imóveis no exterior; renda em dólar',          reference: 'Índice de REITs dos EUA, em reais',  bar: 'bg-rose-500',    region: 'ext' },
+  { key: 'cripto',        label: 'Cripto',                    short: 'Cripto',     role: 'Opcionalidade: fatia pequena, risco alto',     reference: 'Bitcoin ou índice de cripto',        bar: 'bg-orange-500',  region: 'outros' },
+  { key: 'livre',         label: 'Parcela livre',             short: 'Livre',      role: 'A definir; fica em renda fixa até a decisão',  reference: 'Não deveria cair',                   bar: 'bg-slate-500',   region: 'outros' },
 ];
 
 export const CLASS_BY_KEY = Object.fromEntries(STRATEGY_CLASSES.map(c => [c.key, c])) as Record<StrategyClassKey, StrategyClassDef>;
@@ -61,17 +73,26 @@ export const CLASS_OPTIONS: { value: string; label: string }[] = [
 // ---------------------------------------------------------------------------
 // Modelos de alocação
 // ---------------------------------------------------------------------------
-export type StrategyModel = 'A' | 'B' | 'P';
+export type StrategyModel = 'A' | 'B' | 'C' | 'P';
+export type PresetModel = Exclude<StrategyModel, 'P'>;
 export type Targets = Record<StrategyClassKey, number>;
 
-export const MODEL_TARGETS: Record<'A' | 'B', Targets> = {
-  A: { acoes_br: 0.25, fiis: 0.25, caixa: 0.25, rf_dinamica: 0,    multimercado: 0,    internacional: 0.22, cripto: 0.03 },
-  B: { acoes_br: 0.15, fiis: 0.15, caixa: 0.15, rf_dinamica: 0.20, multimercado: 0.12, internacional: 0.20, cripto: 0.03 },
+const ZERO: Targets = {
+  caixa: 0, acoes_br: 0, fiis: 0, rf_dinamica: 0, multimercado: 0,
+  internacional: 0, sp500: 0, acoes_ext: 0, reits: 0, cripto: 0, livre: 0,
+};
+
+export const MODEL_TARGETS: Record<PresetModel, Targets> = {
+  A: { ...ZERO, acoes_br: 0.25, fiis: 0.25, caixa: 0.25, internacional: 0.22, cripto: 0.03 },
+  B: { ...ZERO, acoes_br: 0.15, fiis: 0.15, caixa: 0.15, rf_dinamica: 0.20, multimercado: 0.12, internacional: 0.20, cripto: 0.03 },
+  // 45% Brasil + 45% exterior + 10% (cripto e parcela livre).
+  C: { ...ZERO, caixa: 0.25, acoes_br: 0.10, fiis: 0.10, sp500: 0.25, acoes_ext: 0.10, reits: 0.10, cripto: 0.05, livre: 0.05 },
 };
 
 export const MODEL_LABELS: Record<StrategyModel, string> = {
   A: 'Modelo A · ARCA',
   B: 'Modelo B · Valorização',
+  C: 'Modelo C · Global 45/45/10',
   P: 'Personalizado',
 };
 
@@ -125,13 +146,15 @@ export function targetsFor(config: StrategyConfig): Targets {
     for (const c of STRATEGY_CLASSES) t[c.key] = Number(config.custom_targets?.[c.key]) || 0;
     return t;
   }
-  return MODEL_TARGETS[config.model] ?? MODEL_TARGETS.A;
+  return MODEL_TARGETS[config.model as PresetModel] ?? MODEL_TARGETS.A;
 }
 
 // Banda de rebalanceamento da classe: [mínimo, máximo] como fração da carteira.
 export function bandFor(key: StrategyClassKey, target: number, config: StrategyConfig): [number, number] {
   if (target <= 0) return [0, 0];
-  if (key === 'cripto') return [0, config.crypto_cap];
+  // Cripto não tem piso; o teto é o maior entre o teto fixo e 1,6x o alvo
+  // (com alvo de 5%, um teto de 5% dispararia o alerta a qualquer alta).
+  if (key === 'cripto') return [0, Math.max(config.crypto_cap, target * config.band_max_mult)];
   return [target * config.band_min_mult, target * config.band_max_mult];
 }
 
@@ -229,6 +252,23 @@ export function computeStrategy(params: {
   };
 }
 
+// Soma por bloco (Brasil / exterior / outros): peso atual e peso-alvo.
+export interface RegionTotal { region: StrategyRegion; label: string; target: number; current: number; weight: number }
+
+export function regionTotals(state: StrategyState): RegionTotal[] {
+  return (['br', 'ext', 'outros'] as StrategyRegion[]).map(region => {
+    const cls = state.classes.filter(c => c.def.region === region);
+    const current = cls.reduce((s, c) => s + c.current, 0);
+    return {
+      region,
+      label: REGION_LABELS[region],
+      target: cls.reduce((s, c) => s + c.target, 0),
+      current,
+      weight: state.portfolioTotal > 0 ? current / state.portfolioTotal : 0,
+    };
+  }).filter(r => r.target > 0 || r.current > 0);
+}
+
 // ---------------------------------------------------------------------------
 // Aporte do mês: reserva primeiro; depois, as classes abaixo do alvo
 // ---------------------------------------------------------------------------
@@ -266,7 +306,11 @@ export const DEFAULT_THRESHOLDS: Record<StrategyClassKey, AlertThreshold> = {
   rf_dinamica:   { yellow: 0.05,  orange: 0.10, red: 0.15 },
   multimercado:  { yellow: 0.05,  orange: 0.10, red: 0.15 },
   internacional: { yellow: 0.10,  orange: 0.20, red: 0.30 },
+  sp500:         { yellow: 0.10,  orange: 0.20, red: 0.30 },
+  acoes_ext:     { yellow: 0.10,  orange: 0.20, red: 0.30 },
+  reits:         { yellow: 0.10,  orange: 0.20, red: 0.30 },
   cripto:        { yellow: 0.30,  orange: 0.50, red: 0.70 },
+  livre:         { yellow: 0.005, orange: 0.01, red: 0.02 },
 };
 
 const LEVEL_ORDER: AlertLevel[] = ['none', 'green', 'yellow', 'orange', 'red'];
@@ -365,8 +409,10 @@ export function suggestClass(inv: Pick<Investment, 'name' | 'investment_type' | 
   if (name.includes('reserva')) return RESERVE_KEY;
   if (type === 'Criptomoeda' || /bitcoin|btc|cripto|ether/.test(name)) return 'cripto';
   if (inv.currency && inv.currency !== 'BRL') return 'internacional';
+  if (/\breit/.test(name)) return 'reits';
   if (type === 'FII' || /\bfii|imobili/.test(name)) return 'fiis';
-  if (/s&p|sp500|ivvb|wrld|acwi|nasdaq|global|exterior|internacional|bdr/.test(name)) return 'internacional';
+  if (/s&p|sp500|ivvb|\bvoo\b|\bcspx\b/.test(name)) return 'sp500';
+  if (/wrld|acwi|nasdaq|global|exterior|internacional|bdr/.test(name)) return 'internacional';
   if (inv.indexer === 'ipca_plus' || inv.indexer === 'prefixado') return 'rf_dinamica';
   if (inv.indexer === 'cdi_percent' || inv.indexer === 'cdi_plus' || inv.indexer === 'selic' || type === 'Renda Fixa' || type === 'Poupança') return 'caixa';
   if (type === 'Tesouro Direto') return 'rf_dinamica';
@@ -389,6 +435,10 @@ const TEMPLATES: Record<string, Partial<InvestmentInput> & { name: string }> = {
   rf_dinamica:   { name: 'Renda fixa dinâmica (IPCA+ / prefixado)', investment_type: 'Tesouro Direto', objective: 'Reserva de longo prazo', ir_type: 'renda_fixa' },
   multimercado:  { name: 'Multimercados', investment_type: 'Outro', objective: 'Crescimento patrimonial', ir_type: 'renda_fixa' },
   internacional: { name: 'Internacional (fundo de índice)', investment_type: 'Ações', objective: 'Crescimento patrimonial', ir_type: 'acoes_fii' },
+  sp500:         { name: 'S&P 500', investment_type: 'Ações', objective: 'Crescimento patrimonial', ir_type: 'acoes_fii' },
+  acoes_ext:     { name: 'Ações exterior', investment_type: 'Ações', objective: 'Crescimento patrimonial', ir_type: 'acoes_fii' },
+  reits:         { name: 'REITs', investment_type: 'FII', objective: 'Renda passiva', ir_type: 'acoes_fii' },
+  livre:         { name: 'Parcela livre (a definir)', investment_type: 'Renda Fixa', objective: 'Outro', asset_class: 'Renda Fixa Pós-Fixada', indexer: 'cdi_percent', indexer_value: 100, liquidity: 'Diária', ir_type: 'renda_fixa' },
   cripto:        { name: 'Cripto (fundo de índice)', investment_type: 'Criptomoeda', objective: 'Crescimento patrimonial', ir_type: 'acoes_fii' },
 };
 

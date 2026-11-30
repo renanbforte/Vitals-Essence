@@ -28,7 +28,7 @@ import { StrategyAlertDialog } from './StrategyAlertDialog';
 import {
   CLASS_OPTIONS, DEFAULT_STRATEGY, MODEL_LABELS, REAL_RATE_SCENARIOS, RESERVE_KEY,
   buildSetupPlan, classLabel, computeStrategy, distributeAporte, investmentValue,
-  suggestClass, targetWealth, yearsToTarget, type BandStatus,
+  regionTotals, suggestClass, targetWealth, yearsToTarget, type BandStatus,
 } from '@/lib/strategy';
 import type { Investment, InvestmentInput } from '@/hooks/useInvestments';
 import type { FinancialTransaction } from '@/hooks/useFinancialFlow';
@@ -136,6 +136,7 @@ export function StrategyCard({
   const now = new Date();
   const isFutureMonth = selectedMonth.getFullYear() * 12 + selectedMonth.getMonth() > now.getFullYear() * 12 + now.getMonth();
   const modelClasses = state.classes.filter(c => c.target > 0 || c.current > 0);
+  const regions = regionTotals(state);
   const scale = Math.max(0.5, ...modelClasses.map(c => Math.max(c.max, c.weight))) * 1.05;
   // Quantos aportes cheios faltam para fechar a reserva (com uma casa: 8,3 aportes).
   const aportesLeft = config.monthly_budget > 0 ? state.reserveMissing / config.monthly_budget : 0;
@@ -218,6 +219,16 @@ export function StrategyCard({
               <p className="text-xs font-semibold">Carteira: {formatCurrency(state.portfolioTotal)}</p>
               <p className="text-[10px] text-muted-foreground">barra = peso atual · traço = alvo · faixa = banda</p>
             </div>
+            {/* Blocos: quanto está no Brasil, no exterior e fora dos dois */}
+            {regions.length > 1 && (
+              <div className="flex flex-wrap gap-1.5">
+                {regions.map(r => (
+                  <span key={r.region} className="text-[10px] px-2 py-1 rounded-full bg-muted tabular-nums">
+                    <b>{r.label}</b> {pct(r.weight, 1)} <span className="text-muted-foreground">/ alvo {pct(r.target)}</span>
+                  </span>
+                ))}
+              </div>
+            )}
             {modelClasses.map(c => (
               <div key={c.key} className="space-y-1">
                 <div className="flex items-center justify-between gap-2 text-xs">

@@ -51,7 +51,7 @@ export function StrategySettingsDialog({ open, onOpenChange, initial, flowCost, 
     setDesiredIncome(c.desired_income ? String(c.desired_income) : '');
     setCryptoCap(String(Math.round((c.crypto_cap || 0.05) * 1000) / 10));
     // Pesos personalizados começam pelos do modelo atual, em %.
-    const base = c.model === 'P' ? c.custom_targets : MODEL_TARGETS[c.model === 'B' ? 'B' : 'A'];
+    const base = c.model === 'P' ? c.custom_targets : MODEL_TARGETS[c.model];
     setCustom(Object.fromEntries(STRATEGY_CLASSES.map(k => [k.key, String(Math.round((Number(base?.[k.key]) || 0) * 1000) / 10)])));
   }, [open, initial]);
 
