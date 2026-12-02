@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { LocationAutocomplete } from '@/components/ui/location-autocomplete';
-import { Plus, ChevronDown, ChevronUp, Edit2, Trash2, ArrowRight, Clock, Loader2, MapPin } from 'lucide-react';
+import { Plus, ChevronDown, ChevronUp, Edit2, Trash2, Copy, ArrowRight, Clock, Loader2, MapPin } from 'lucide-react';
 import { format } from 'date-fns';
 import type { TripDestination } from '@/types/trips';
 import { geocodeAddress } from '@/lib/geocode';
@@ -136,6 +136,16 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
     reset(); setShowForm(false);
   };
 
+  const duplicar = (d: TripDestination) => {
+    onCreate({
+      origin: d.origin, destination: d.destination, transport_mode: d.transport_mode,
+      distance_km: d.distance_km, duration_min: d.duration_min,
+      depart_at: d.depart_at, arrive_at: d.arrive_at,
+      start_date: d.start_date, end_date: d.end_date,
+      location: d.location, notes: d.notes,
+    });
+  };
+
   const onFieldChange = (fn: () => void) => { fn(); setPreview(null); };
 
   return (
@@ -210,8 +220,9 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
                       {d.notes && <p className="mt-1 text-xs text-muted-foreground">{d.notes}</p>}
                     </div>
                     <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(d)}><Edit2 className="h-3.5 w-3.5" /></Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => { if (confirm('Excluir este destino?')) onDelete(d.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(d)} title="Editar"><Edit2 className="h-3.5 w-3.5" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => duplicar(d)} title="Duplicar"><Copy className="h-3.5 w-3.5" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => { if (confirm('Excluir este destino?')) onDelete(d.id); }} title="Excluir"><Trash2 className="h-3.5 w-3.5" /></Button>
                     </div>
                   </div>
                 </div>
