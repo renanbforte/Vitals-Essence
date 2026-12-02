@@ -23,6 +23,7 @@ import { AuthProvider } from "@/contexts/AuthContext";               // sabe QUE
 import { SubscriptionProvider } from "@/contexts/SubscriptionContext"; // sabe QUAIS módulos o usuário acessa
 import { PaymentFailedBanner } from "@/components/PaymentFailedBanner"; // faixa de aviso se o pagamento falhou
 import { useAndroidBackButton } from "@/hooks/useAndroidBackButton";   // botão "voltar" do Android volta tela, não fecha o app
+import { ConfirmProvider } from "@/hooks/useConfirm";                   // confirmação (sim/não) que funciona no WebView do Android
 
 // ---- As TELAS (cada import é uma página da pasta src/pages) ----
 import Index from "./pages/Index";               // página inicial ("/")
@@ -73,6 +74,8 @@ const App = () => (
       <AuthProvider>
         {/* Disponibiliza o status de assinatura/acesso para todas as telas */}
         <SubscriptionProvider>
+          {/* Confirmações (excluir, etc.) com AlertDialog — funcionam no Android */}
+          <ConfirmProvider>
           {/* Os dois "Toaster" ficam sempre montados para poder mostrar avisos */}
           <Toaster />
           <Sonner />
@@ -119,6 +122,7 @@ const App = () => (
               <Route path="*" element={<NotFound />} />
             </Routes>
           </BrowserRouter>
+          </ConfirmProvider>
         </SubscriptionProvider>
       </AuthProvider>
     </TooltipProvider>

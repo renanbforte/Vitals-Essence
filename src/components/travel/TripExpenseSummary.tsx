@@ -11,6 +11,7 @@ import { Plus, Trash2, Edit2, DollarSign, Plane, Hotel, Car, CalendarDays, Navig
 import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
 import { EXPENSE_CATEGORIES, type TripExpense, type TripFlight, type TripAccommodation, type TripTransport, type TripEvent, type TripMeal, type TripDestination } from '@/types/trips';
+import { useConfirm } from '@/hooks/useConfirm';
 
 interface ParticipantInfo {
   id: string;
@@ -53,6 +54,7 @@ function getExpenseTotal(e: TripExpense): number {
 }
 
 export default function TripExpenseSummary({ expenses, flights = [], accommodations = [], transport = [], events = [], meals = [], destinations = [], budget, currency, participants = [], onAddParticipant, onCreate, onUpdate, onDelete, onUpdateItemPaid }: Props) {
+  const confirm = useConfirm();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, any>>({});
@@ -324,7 +326,7 @@ export default function TripExpenseSummary({ expenses, flights = [], accommodati
                     </div>
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(exp)}><Edit2 className="w-3.5 h-3.5" /></Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => { if (confirm('Excluir?')) onDelete(exp.id); }}><Trash2 className="w-3.5 h-3.5" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={async () => { if (await confirm({ description: 'Excluir este gasto?', confirmText: 'Excluir', destructive: true })) onDelete(exp.id); }}><Trash2 className="w-3.5 h-3.5" /></Button>
                     </div>
                   </div>
                 );

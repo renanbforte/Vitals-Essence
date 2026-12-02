@@ -26,6 +26,7 @@ import {
   parseLocalDateTime, shiftLocalDateTime,
 } from '@/lib/travelEstimate';
 import { AddressNav } from './AddressNav';
+import { useConfirm } from '@/hooks/useConfirm';
 
 interface Props {
   sectionImage: string;
@@ -46,6 +47,7 @@ const fmtHora = (dt: string | null) => {
 };
 
 export default function TripDestinations({ sectionImage, items, onCreate, onUpdate, onDelete }: Props) {
+  const confirm = useConfirm();
   const [expanded, setExpanded] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -279,7 +281,7 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
                     <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(d)} title="Editar"><Edit2 className="h-3.5 w-3.5" /></Button>
                       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => duplicar(d)} title="Duplicar"><Copy className="h-3.5 w-3.5" /></Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => { if (confirm('Excluir este destino?')) onDelete(d.id); }} title="Excluir"><Trash2 className="h-3.5 w-3.5" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={async () => { if (await confirm({ description: 'Excluir este destino?', confirmText: 'Excluir', destructive: true })) onDelete(d.id); }} title="Excluir"><Trash2 className="h-3.5 w-3.5" /></Button>
                     </div>
                   </div>
                 </div>

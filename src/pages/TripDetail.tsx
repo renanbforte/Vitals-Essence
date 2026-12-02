@@ -52,6 +52,7 @@ import TripSharingCard from '@/components/travel/TripSharingCard';
 import TripExpenseSplit from '@/components/travel/TripExpenseSplit';
 import TripChecklist from '@/components/travel/TripChecklist';
 import TripShoppingLink from '@/components/travel/TripShoppingLink';
+import { useConfirm } from '@/hooks/useConfirm';
 import TripRecommendations from '@/components/travel/TripRecommendations';
 import { toast } from 'sonner';
 
@@ -70,6 +71,7 @@ export default function TripDetail() {
   const { tripId } = useParams<{ tripId: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const confirm = useConfirm();
   // Ações de atualizar/excluir viagem e a viagem atual (encontrada pelo id).
   const { trips, updateTrip, deleteTrip } = useTrips();
   const trip = trips.find((t: any) => t.id === tripId);
@@ -206,8 +208,8 @@ export default function TripDetail() {
   };
 
   // Exclui a viagem (e todos os itens) após confirmação, voltando para a lista.
-  const handleDelete = () => {
-    if (confirm('Excluir esta viagem e todos os itens?')) {
+  const handleDelete = async () => {
+    if (await confirm({ title: 'Excluir viagem', description: 'Excluir esta viagem e todos os itens? Isso não pode ser desfeito.', confirmText: 'Excluir', destructive: true })) {
       deleteTrip.mutate(trip.id, { onSuccess: () => navigate('/viagens') });
     }
   };

@@ -16,6 +16,7 @@ import { LocationAutocomplete } from '@/components/ui/location-autocomplete';
 import { Plus, ChevronDown, ChevronUp, Edit2, Trash2, Phone, Siren } from 'lucide-react';
 import type { TripEmergency as TripEmergencyItem } from '@/types/trips';
 import { AddressNav } from './AddressNav';
+import { useConfirm } from '@/hooks/useConfirm';
 
 const KINDS = [
   { value: 'hospital', label: 'Hospital', emoji: '🏥' },
@@ -37,6 +38,7 @@ interface Props {
 }
 
 export default function TripEmergency({ items, onCreate, onUpdate, onDelete }: Props) {
+  const confirm = useConfirm();
   const [expanded, setExpanded] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -112,7 +114,7 @@ export default function TripEmergency({ items, onCreate, onUpdate, onDelete }: P
                     </div>
                     <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(e)}><Edit2 className="h-3.5 w-3.5" /></Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => { if (confirm('Excluir este item?')) onDelete(e.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={async () => { if (await confirm({ description: 'Excluir este item?', confirmText: 'Excluir', destructive: true })) onDelete(e.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>
                     </div>
                   </div>
                 </div>

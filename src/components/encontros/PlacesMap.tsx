@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { PlaceDialog, type PlaceCategoryOption } from './PlaceDialog';
 import { usePlaces, type Place, type PlaceInput } from '@/hooks/usePlaces';
+import { useConfirm } from '@/hooks/useConfirm';
 
 // Carregamento dinâmico do Leaflet (evita problemas de build/SSR), igual ao tracker de GPS.
 let L: typeof import('leaflet') | null = null;
@@ -68,6 +69,7 @@ export function PlacesMap({
   extraMarkers = [], extraLegend,
 }: Props) {
   const { places, loading, addPlace, updatePlace, toggleVisited, deletePlace } = usePlaces(scope, defaultCategory);
+  const confirm = useConfirm();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -393,7 +395,7 @@ export function PlacesMap({
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7 rounded-lg text-destructive"
-                            onClick={() => { if (confirm(`Remover "${p.name}"?`)) deletePlace(p.id); }}
+                            onClick={async () => { if (await confirm({ description: `Remover "${p.name}"?`, confirmText: 'Remover', destructive: true })) deletePlace(p.id); }}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>

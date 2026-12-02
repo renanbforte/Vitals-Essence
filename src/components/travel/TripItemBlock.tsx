@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { LocationAutocomplete } from '@/components/ui/location-autocomplete';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { useConfirm } from '@/hooks/useConfirm';
 import { toast } from 'sonner';
 
 interface PaidByOption {
@@ -62,6 +63,7 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { user } = useAuth();
+  const confirm = useConfirm();
 
   // Attachments state
   const [attachments, setAttachments] = useState<Record<string, Attachment[]>>({});
@@ -217,6 +219,11 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
         payload.paid_by_external_id = null;
       }
     });
+    // Converte strings vazias em null: colunas de data/numero rejeitam "" e
+    // faziam o UPDATE falhar em silencio (ex.: editar um evento sem data).
+    Object.keys(payload).forEach(k => {
+      if (payload[k] === '') payload[k] = null;
+    });
     if (editingId) {
       onUpdate(editingId, payload);
     } else {
@@ -225,8 +232,8 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
     setShowForm(false);
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm('Excluir este item?')) onDelete(id);
+  const handleDelete = async (id: string) => {
+    if (await confirm({ description: 'Excluir este item?', confirmText: 'Excluir', destructive: true })) onDelete(id);
   };
 
   const handleDuplicate = (item: any) => {

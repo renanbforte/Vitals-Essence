@@ -64,6 +64,7 @@ export function useTripItems<T>(table: TableName, tripId: string) {
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+    onError: () => toast({ title: 'Erro ao atualizar', variant: 'destructive' }),
   });
 
   // Apaga um item (pelo id) e recarrega a lista ao concluir.
@@ -73,6 +74,7 @@ export function useTripItems<T>(table: TableName, tripId: string) {
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+    onError: () => toast({ title: 'Erro ao excluir', variant: 'destructive' }),
   });
 
   // Entrega os itens, o estado de carregamento e as acoes de criar/editar/apagar.

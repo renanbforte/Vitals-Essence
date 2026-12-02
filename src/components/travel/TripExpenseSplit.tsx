@@ -18,6 +18,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTripItems } from '@/hooks/useTripItems';
 import { useFriendships } from '@/hooks/useFriendships';
+import { useConfirm } from '@/hooks/useConfirm';
 import type { TripExpense, TripSplitParticipant, TripExpenseSplitEntry, TripFlight, TripAccommodation, TripTransport, TripEvent, TripMeal } from '@/types/trips';
 
 
@@ -48,6 +49,7 @@ interface MemberInfo {
 }
 
 export default function TripExpenseSplit({ tripId, expenses, flights = [], accommodations = [], transport = [], events = [], meals = [], currency, onUpdateExpense }: Props) {
+  const confirm = useConfirm();
   // Usuario logado.
   const { user } = useAuth();
   // Lista de amigos conectados (para adicionar rapidamente ao rateio).
@@ -261,8 +263,8 @@ export default function TripExpenseSplit({ tripId, expenses, flights = [], accom
     setShowAddPerson(false);
   };
 
-  const handleDeletePerson = (id: string) => {
-    if (confirm('Remover esta pessoa do rateio?')) {
+  const handleDeletePerson = async (id: string) => {
+    if (await confirm({ description: 'Remover esta pessoa do rateio?', confirmText: 'Remover', destructive: true })) {
       splitParticipants.remove.mutate(id);
     }
   };
