@@ -75,7 +75,13 @@ export default function TripTimeline({ flights, accommodations, events, transpor
       if (a.checkout_date) all.push({ id: a.id + '-out', date: parseLocal(a.checkout_date), type: 'accommodation', title: `Check-out: ${a.name}`, address: a.address || undefined });
     });
     events.forEach(e => {
-      if (e.event_date) all.push({ id: e.id, date: parseLocal(e.event_date), type: 'event', title: e.title, address: e.location || undefined });
+      if (!e.event_date) return;
+      let sub: string | undefined;
+      if (e.event_end) {
+        const mins = Math.round((parseLocal(e.event_end).getTime() - parseLocal(e.event_date).getTime()) / 60000);
+        sub = `até ${format(parseLocal(e.event_end), 'HH:mm')}${mins > 0 ? ` · ${formatDuration(mins)}` : ''}`;
+      }
+      all.push({ id: e.id, date: parseLocal(e.event_date), type: 'event', title: e.title, subtitle: sub, address: e.location || undefined });
     });
     transport.forEach(t => {
       if (t.start_date) all.push({ id: t.id, date: parseLocal(t.start_date), type: 'transport', title: t.transport_type, subtitle: `${t.pickup_location || ''}${t.dropoff_location ? ` → ${t.dropoff_location}` : ''}`, address: t.dropoff_location || t.pickup_location || undefined });

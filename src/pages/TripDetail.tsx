@@ -46,6 +46,7 @@ import TripItemBlock from '@/components/travel/TripItemBlock';
 import TripExpenseSummary from '@/components/travel/TripExpenseSummary';
 import TripTimeline from '@/components/travel/TripTimeline';
 import TripDestinations from '@/components/travel/TripDestinations';
+import { formatDuration } from '@/lib/travelEstimate';
 import TripSharingCard from '@/components/travel/TripSharingCard';
 import TripExpenseSplit from '@/components/travel/TripExpenseSplit';
 import TripChecklist from '@/components/travel/TripChecklist';
@@ -425,7 +426,8 @@ export default function TripDetail() {
               onDelete={events.remove.mutate}
               fields={[
                 { key: 'title', label: 'Título *', required: true },
-                { key: 'event_date', label: 'Data/hora', type: 'datetime-local' },
+                { key: 'event_date', label: 'Início (data/hora)', type: 'datetime-local' },
+                { key: 'event_end', label: 'Fim (data/hora)', type: 'datetime-local' },
                 { key: 'location', label: 'Local' },
                 { key: 'location_link', label: 'Link do local', type: 'url' },
                 { key: 'booking_code', label: 'Ingressos/reserva' },
@@ -439,16 +441,28 @@ export default function TripDetail() {
                 { key: 'paid_by_key', label: 'Quem pagou?', type: 'paid_by' as any },
               ]}
               paidByOptions={paidByParticipants}
-              renderItem={(item: TripEvent) => (
+              renderItem={(item: TripEvent) => {
+                const durMin = item.event_date && item.event_end
+                  ? Math.round((parseLocal(item.event_end).getTime() - parseLocal(item.event_date).getTime()) / 60000)
+                  : null;
+                return (
                 <div className="flex items-center gap-2">
                   {item.priority === 'high' && <div className="w-2 h-2 rounded-full bg-red-500 shrink-0" />}
                   <div>
                     <p className="font-medium text-sm">{item.title}</p>
-                    {item.event_date && <p className="text-xs text-muted-foreground">{format(parseLocal(item.event_date), "dd/MM HH:mm")}{item.location && ` · ${item.location}`}</p>}
+                    {item.event_date && (
+                      <p className="text-xs text-muted-foreground">
+                        {format(parseLocal(item.event_date), "dd/MM HH:mm")}
+                        {item.event_end && ` → ${format(parseLocal(item.event_end), "HH:mm")}`}
+                        {durMin != null && durMin > 0 && ` · ${formatDuration(durMin)}`}
+                        {item.location && ` · ${item.location}`}
+                      </p>
+                    )}
                     {(item.cost ?? 0) > 0 && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{getTotal(item).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}</p>}
                   </div>
                 </div>
-              )}
+                );
+              }}
             />
 
             {/* Alimentação/Mercado: refeições e compras, com data e custo */}

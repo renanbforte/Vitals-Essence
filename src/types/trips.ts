@@ -121,6 +121,7 @@ export interface TripEvent {
   user_id: string;
   title: string;
   event_date: string | null;
+  event_end: string | null;
   location: string | null;
   location_link: string | null;
   booking_code: string | null;
