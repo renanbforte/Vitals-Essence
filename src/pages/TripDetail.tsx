@@ -45,6 +45,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import TripItemBlock from '@/components/travel/TripItemBlock';
 import TripExpenseSummary from '@/components/travel/TripExpenseSummary';
 import TripTimeline from '@/components/travel/TripTimeline';
+import TripDestinations from '@/components/travel/TripDestinations';
 import TripSharingCard from '@/components/travel/TripSharingCard';
 import TripExpenseSplit from '@/components/travel/TripExpenseSplit';
 import TripChecklist from '@/components/travel/TripChecklist';
@@ -286,28 +287,13 @@ export default function TripDetail() {
             {/* Compartilhar a viagem com outras pessoas (convidar membros) */}
             <TripSharingCard tripId={tripId!} isOwner={isOwner} />
 
-            {/* Destinos: os lugares que serão visitados */}
-            <TripItemBlock
-              title="Destinos" sectionImage={imgDestinos} color="sky"
-              tripId={tripId!} parentType="destination"
-              items={destinations.items} onCreate={destinations.create.mutate}
+            {/* Destinos: trajetos de um local a outro, com transporte e tempo aproximado */}
+            <TripDestinations
+              sectionImage={imgDestinos}
+              items={destinations.items}
+              onCreate={destinations.create.mutate}
               onUpdate={(id, data) => destinations.update.mutate({ id, ...data })}
               onDelete={destinations.remove.mutate}
-              fields={[
-                { key: 'location', label: 'Local', required: true },
-                { key: 'start_date', label: 'De', type: 'date' },
-                { key: 'end_date', label: 'Até', type: 'date' },
-                { key: 'contact', label: 'Contato' },
-                { key: 'email', label: 'Email' },
-                { key: 'link', label: 'Link', type: 'url' },
-                { key: 'notes', label: 'Observações', type: 'textarea' },
-              ]}
-              renderItem={(item: TripDestination) => (
-                <div>
-                  <p className="font-medium text-sm">{item.location}</p>
-                  {item.start_date && <p className="text-xs text-muted-foreground">{format(new Date(item.start_date), "dd/MM")} {item.end_date && `– ${format(new Date(item.end_date), "dd/MM")}`}</p>}
-                </div>
-              )}
             />
 
             {/* Voos: ida e volta, companhia, horários, localizador e custo */}

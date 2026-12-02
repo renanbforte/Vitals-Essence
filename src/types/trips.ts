@@ -36,6 +36,12 @@ export interface TripDestination {
   link: string | null;
   order_index: number;
   created_at: string;
+  // Trajeto (origem → destino) com meio de transporte e tempo aproximado.
+  origin: string | null;
+  destination: string | null;
+  transport_mode: string | null;
+  distance_km: number | null;
+  duration_min: number | null;
 }
 
 export interface TripFlight {
