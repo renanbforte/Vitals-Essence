@@ -12,9 +12,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { LocationAutocomplete } from '@/components/ui/location-autocomplete';
-import { Plane, Hotel, CalendarDays, Car, MapPin, Plus } from 'lucide-react';
+import { Plane, Hotel, CalendarDays, Car, MapPin, Plus, Navigation } from 'lucide-react';
 import { format } from 'date-fns';
-import type { TripFlight, TripAccommodation, TripEvent, TripTransport } from '@/types/trips';
+import type { TripFlight, TripAccommodation, TripEvent, TripTransport, TripDestination } from '@/types/trips';
+import { transportModeInfo, formatDuration } from '@/lib/travelEstimate';
 import { AddressNav } from './AddressNav';
 
 // Converte um texto de data (ex: "2026-07-28T14:30") em uma data no fuso local,
@@ -42,6 +43,7 @@ interface Props {
   accommodations: TripAccommodation[];
   events: TripEvent[];
   transport: TripTransport[];
+  destinations: TripDestination[];
   // Adiciona um endereço à linha do tempo (gravado como um "evento" com local e data).
   onAddAddress?: (data: { title: string; location: string; event_date: string }) => void;
 }
@@ -49,13 +51,13 @@ interface Props {
 interface TimelineItem {
   id: string;
   date: Date;
-  type: 'flight' | 'accommodation' | 'event' | 'transport' | 'address';
+  type: 'flight' | 'accommodation' | 'event' | 'transport' | 'address' | 'journey';
   title: string;
   subtitle?: string;  // texto simples (ex.: rota do voo)
   address?: string;   // endereço navegável (abre Waze/Google Maps)
 }
 
-export default function TripTimeline({ flights, accommodations, events, transport, onAddAddress }: Props) {
+export default function TripTimeline({ flights, accommodations, events, transport, destinations, onAddAddress }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [addr, setAddr] = useState('');
   const [nome, setNome] = useState('');
@@ -78,12 +80,24 @@ export default function TripTimeline({ flights, accommodations, events, transpor
     transport.forEach(t => {
       if (t.start_date) all.push({ id: t.id, date: parseLocal(t.start_date), type: 'transport', title: t.transport_type, subtitle: `${t.pickup_location || ''}${t.dropoff_location ? ` → ${t.dropoff_location}` : ''}`, address: t.dropoff_location || t.pickup_location || undefined });
     });
+    // Destinos: trajetos (origem → destino) e lugares com data entram na linha do tempo.
+    destinations.forEach(d => {
+      const quando = d.depart_at || d.start_date;
+      if (!quando) return;
+      if (d.origin && d.destination) {
+        const m = transportModeInfo(d.transport_mode);
+        const tempo = d.duration_min != null ? ` · ≈ ${formatDuration(d.duration_min)}` : '';
+        all.push({ id: 'dest-' + d.id, date: parseLocal(quando), type: 'journey', title: `${d.origin} → ${d.destination}`, subtitle: `${m.emoji} ${m.label}${tempo}`, address: d.destination });
+      } else if (d.location) {
+        all.push({ id: 'dest-' + d.id, date: parseLocal(quando), type: 'address', title: d.location, address: d.location });
+      }
+    });
 
     return all.sort((a, b) => a.date.getTime() - b.date.getTime());
-  }, [flights, accommodations, events, transport]);
+  }, [flights, accommodations, events, transport, destinations]);
 
-  const icons = { flight: Plane, accommodation: Hotel, event: CalendarDays, transport: Car, address: MapPin };
-  const colors = { flight: 'text-blue-500', accommodation: 'text-amber-500', event: 'text-violet-500', transport: 'text-emerald-500', address: 'text-rose-500' };
+  const icons = { flight: Plane, accommodation: Hotel, event: CalendarDays, transport: Car, address: MapPin, journey: Navigation };
+  const colors = { flight: 'text-blue-500', accommodation: 'text-amber-500', event: 'text-violet-500', transport: 'text-emerald-500', address: 'text-rose-500', journey: 'text-indigo-500' };
 
   const salvarEndereco = () => {
     if (!addr.trim() || !onAddAddress) return;
