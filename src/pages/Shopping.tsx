@@ -26,11 +26,16 @@ import {
 import { ShoppingSessionView } from '@/components/shopping/ShoppingSessionView';
 import { motion } from 'framer-motion';
 import { useToast } from '@/hooks/use-toast';
+import { useConfirm } from '@/hooks/useConfirm';
+
+// Unidades de medida disponíveis para um produto do catálogo.
+const UNITS = ['UN', 'Kg', 'g', 'L', 'ml'] as const;
 
 export default function Shopping() {
   const navigate = useNavigate();      // permite trocar de rota (ex.: mandar para o login)
   const { user, loading } = useAuth();  // usuário logado e se ainda está carregando a sessão
   const { toast } = useToast();         // mostra avisos rápidos no canto da tela
+  const confirm = useConfirm();         // confirmação (excluir) que funciona no Android
 
   // Estados de navegação da própria tela
   const [activeTab, setActiveTab] = useState('sessions');                       // qual aba está aberta
@@ -56,6 +61,12 @@ export default function Shopping() {
   const [newProductOpen, setNewProductOpen] = useState(false);
   const [newProductName, setNewProductName] = useState('');
   const [newProductSegment, setNewProductSegment] = useState('MERCEARIA');
+  const [newProductUnit, setNewProductUnit] = useState('UN');
+  // Editar produto do catálogo (nome/seção)
+  const [editProductId, setEditProductId] = useState<string | null>(null);
+  const [editProductName, setEditProductName] = useState('');
+  const [editProductSegment, setEditProductSegment] = useState('MERCEARIA');
+  const [editProductUnit, setEditProductUnit] = useState('UN');
 
   // Campos do formulário "Novo Template" (criar uma lista-modelo reutilizável)
   // New template dialog
@@ -84,7 +95,7 @@ export default function Shopping() {
 
   // Conexões com o banco de dados (Supabase): cada hook traz a lista e as ações de criar/editar/remover
   const { places, create: createPlace, update: updatePlace } = useShoppingPlaces();               // lugares (mercados)
-  const { products, isLoading: productsLoading, create: createProduct, seedDefaults } = useShoppingProducts(); // produtos do catálogo
+  const { products, isLoading: productsLoading, create: createProduct, update: updateProduct, remove: removeProduct, seedDefaults } = useShoppingProducts(); // produtos do catálogo
   const { templates, create: createTemplate, remove: removeTemplate } = useShoppingTemplates();   // listas-modelo
   const { sessions, create: createSession, remove: removeSession } = useShoppingSessions();       // sessões de compra
 
@@ -152,9 +163,30 @@ export default function Shopping() {
       toast({ title: 'Produto já existe', description: `"${normalized}" já está cadastrado.`, variant: 'destructive' });
       return;
     }
-    await createProduct.mutateAsync({ name_caps: normalized, segment: newProductSegment });
+    await createProduct.mutateAsync({ name_caps: normalized, segment: newProductSegment, default_unit: newProductUnit });
     setNewProductName('');
     setNewProductOpen(false);
+  };
+
+  // Abre o formulário de edição já preenchido com o produto escolhido.
+  const openEditProduct = (p: { id: string; name_caps: string; segment: string; default_unit?: string }) => {
+    setEditProductId(p.id);
+    setEditProductName(p.name_caps);
+    setEditProductSegment(p.segment);
+    setEditProductUnit(p.default_unit || 'UN');
+  };
+
+  // Salva o nome/seção editados, barrando nome vazio ou repetido (de outro produto).
+  const handleSaveProduct = async () => {
+    if (!editProductId || !editProductName.trim()) return;
+    const normalized = editProductName.trim().toUpperCase();
+    const exists = products.some(p => p.id !== editProductId && p.name_caps === normalized);
+    if (exists) {
+      toast({ title: 'Produto já existe', description: `"${normalized}" já está cadastrado.`, variant: 'destructive' });
+      return;
+    }
+    await updateProduct.mutateAsync({ id: editProductId, name_caps: normalized, segment: editProductSegment, default_unit: editProductUnit });
+    setEditProductId(null);
   };
 
   // Cria uma nova lista-modelo (template) e limpa/fecha o formulário
@@ -448,12 +480,26 @@ export default function Shopping() {
                       value={newProductName}
                       onChange={e => setNewProductName(e.target.value.toUpperCase())}
                     />
-                    <Select value={newProductSegment} onValueChange={setNewProductSegment}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {SEGMENTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-1 block">Seção</label>
+                        <Select value={newProductSegment} onValueChange={setNewProductSegment}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            {SEGMENTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-1 block">Unidade</label>
+                        <Select value={newProductUnit} onValueChange={setNewProductUnit}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            {UNITS.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
                   </div>
                   <DialogFooter>
                     <Button onClick={handleCreateProduct} disabled={!newProductName.trim()}>Adicionar</Button>
@@ -479,9 +525,18 @@ export default function Shopping() {
                   </Badge>
                   <div className="space-y-1">
                     {prods.map(p => (
-                      <div key={p.id} className="flex items-center justify-between px-3 py-2 bg-card rounded-lg border border-border/50">
-                        <span className="text-sm font-medium">{p.name_caps}</span>
-                        <span className="text-xs text-muted-foreground">{p.default_unit}</span>
+                      <div key={p.id} className="flex items-center justify-between gap-2 px-3 py-2 bg-card rounded-lg border border-border/50">
+                        <span className="text-sm font-medium min-w-0 truncate">{p.name_caps}</span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="text-xs text-muted-foreground mr-1">{p.default_unit}</span>
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditProduct(p)} title="Editar nome">
+                            <Pencil className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" title="Excluir produto"
+                            onClick={async () => { if (await confirm({ description: `Excluir "${p.name_caps}" do catálogo?`, confirmText: 'Excluir', destructive: true })) removeProduct.mutate(p.id); }}>
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -493,6 +548,46 @@ export default function Shopping() {
                 Nenhum produto cadastrado. Clique em "Carregar padrão" para começar.
               </p>
             )}
+
+            {/* Editar produto do catálogo (nome e seção) */}
+            <Dialog open={editProductId !== null} onOpenChange={(o) => { if (!o) setEditProductId(null); }}>
+              <DialogContent>
+                <DialogHeader><DialogTitle>Editar produto</DialogTitle></DialogHeader>
+                <div className="space-y-3">
+                  <Input
+                    placeholder="Nome do produto"
+                    value={editProductName}
+                    onChange={e => setEditProductName(e.target.value.toUpperCase())}
+                    onKeyDown={e => { if (e.key === 'Enter' && editProductName.trim()) handleSaveProduct(); }}
+                    autoFocus
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-1 block">Seção</label>
+                      <Select value={editProductSegment} onValueChange={setEditProductSegment}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {SEGMENTS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-1 block">Unidade</label>
+                      <Select value={editProductUnit} onValueChange={setEditProductUnit}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {UNITS.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setEditProductId(null)}>Cancelar</Button>
+                  <Button onClick={handleSaveProduct} disabled={!editProductName.trim() || updateProduct.isPending}>Salvar</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </TabsContent>
 
           {/* ========== ABA LUGARES: mercados/lojas cadastrados ========== */}

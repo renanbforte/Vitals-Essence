@@ -327,6 +327,20 @@ export function useShoppingProducts() {
     },
   });
 
+  // Edita um produto (nome, seção ou unidade). O nome vai sempre em MAIÚSCULAS.
+  // Como os itens das listas guardam o product_id, renomear aqui atualiza em todo
+  // lugar automaticamente.
+  const update = useMutation({
+    mutationFn: async ({ id, ...updates }: { id: string; name_caps?: string; segment?: string; default_unit?: string }) => {
+      const payload: Record<string, any> = { ...updates };
+      if (payload.name_caps) payload.name_caps = String(payload.name_caps).toUpperCase();
+      const { error } = await supabase.from('shopping_products').update(payload).eq('id', id);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['shopping-products'] }),
+    onError: () => toast({ title: 'Erro ao atualizar produto', variant: 'destructive' }),
+  });
+
   // "Remove" um produto marcando-o como inativo (preserva o histórico de preços).
   const remove = useMutation({
     mutationFn: async (id: string) => {
@@ -336,7 +350,7 @@ export function useShoppingProducts() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['shopping-products'] }),
   });
 
-  return { products: query.data || [], isLoading: query.isLoading, create, seedDefaults, remove };
+  return { products: query.data || [], isLoading: query.isLoading, create, update, seedDefaults, remove };
 }
 
 // Hook do HISTÓRICO DE PREÇOS de um produto: retorna as últimas 50 compras,
