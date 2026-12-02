@@ -14,7 +14,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 
 // Lista fechada de tabelas de viagem que este hook aceita (evita erros de digitacao).
-type TableName = 'trip_destinations' | 'trip_flights' | 'trip_accommodations' | 'trip_transport' | 'trip_events' | 'trip_documents' | 'trip_expenses' | 'trip_meals' | 'trip_split_participants' | 'trip_expense_splits';
+type TableName = 'trip_destinations' | 'trip_flights' | 'trip_accommodations' | 'trip_transport' | 'trip_events' | 'trip_documents' | 'trip_expenses' | 'trip_meals' | 'trip_split_participants' | 'trip_expense_splits' | 'trip_emergency';
 
 // Recebe a tabela desejada e o id da viagem; devolve os itens e as acoes.
 export function useTripItems<T>(table: TableName, tripId: string) {

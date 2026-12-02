@@ -15,7 +15,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTrips } from '@/hooks/useTrips';
 import { useTripItems } from '@/hooks/useTripItems';
 // Lista de status e os "tipos" (formato dos dados) de cada categoria de item.
-import { TRIP_STATUSES, type TripDestination, type TripFlight, type TripAccommodation, type TripTransport, type TripEvent, type TripDocument, type TripExpense, type TripMeal, type TripSplitParticipant } from '@/types/trips';
+import { TRIP_STATUSES, type TripDestination, type TripFlight, type TripAccommodation, type TripTransport, type TripEvent, type TripDocument, type TripExpense, type TripMeal, type TripSplitParticipant, type TripEmergency } from '@/types/trips';
 import { format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -46,6 +46,7 @@ import TripItemBlock from '@/components/travel/TripItemBlock';
 import TripExpenseSummary from '@/components/travel/TripExpenseSummary';
 import TripTimeline from '@/components/travel/TripTimeline';
 import TripDestinations from '@/components/travel/TripDestinations';
+import TripEmergency from '@/components/travel/TripEmergency';
 import { formatDuration } from '@/lib/travelEstimate';
 import TripSharingCard from '@/components/travel/TripSharingCard';
 import TripExpenseSplit from '@/components/travel/TripExpenseSplit';
@@ -83,6 +84,7 @@ export default function TripDetail() {
   const expenses = useTripItems<TripExpense>('trip_expenses', tripId!);
   const meals = useTripItems<TripMeal>('trip_meals', tripId!);
   const splitParticipants = useTripItems<TripSplitParticipant>('trip_split_participants', tripId!);
+  const emergency = useTripItems<TripEmergency>('trip_emergency', tripId!);
 
   // editTrip: se o formulário de editar viagem está aberto.
   // tripForm: dados digitados nesse formulário.
@@ -534,6 +536,14 @@ export default function TripDetail() {
                   </div>
                 </div>
               )}
+            />
+
+            {/* Emergência: hospitais, farmácias, contatos — telefone e endereço de acesso rápido */}
+            <TripEmergency
+              items={emergency.items}
+              onCreate={emergency.create.mutate}
+              onUpdate={(id, data) => emergency.update.mutate({ id, ...data })}
+              onDelete={emergency.remove.mutate}
             />
           </TabsContent>
 

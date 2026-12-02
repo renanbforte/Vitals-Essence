@@ -48,6 +48,19 @@ export interface TripDestination {
   arrive_at: string | null;
 }
 
+export interface TripEmergency {
+  id: string;
+  trip_id: string;
+  user_id: string;
+  name: string | null;
+  kind: string | null;      // hospital | pronto_socorro | farmacia | policia | contato | outro
+  phone: string | null;
+  address: string | null;
+  notes: string | null;
+  order_index: number;
+  created_at: string;
+}
+
 export interface TripFlight {
   id: string;
   trip_id: string;
