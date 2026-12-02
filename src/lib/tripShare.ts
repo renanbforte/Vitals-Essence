@@ -85,6 +85,16 @@ function parseLocal(dateStr: string): Date {
   return new Date(y, m - 1, d);
 }
 
+// Encurta um endereço longo (de geocodificação) para a parte que importa:
+// o nome/rua inicial, juntando a 2ª parte se a 1ª for curta ou só número.
+function shortPlace(s: string): string {
+  const parts = s.split(',').map(p => p.trim()).filter(Boolean);
+  if (parts.length <= 1) return s.length > 36 ? s.slice(0, 35) + '…' : s;
+  let out = parts[0];
+  if ((/^\d+$/.test(out) || out.length < 16) && parts[1]) out += ', ' + parts[1];
+  return out.length > 36 ? out.slice(0, 35) + '…' : out;
+}
+
 // Custo de um item (respeita "por unidade" x quantidade).
 function itemTotal(e: { amount?: number; cost?: number; cost_mode?: string; quantity?: number }) {
   const amount = Number(e.amount ?? e.cost) || 0;
@@ -144,7 +154,7 @@ export function buildRoteiroItems(d: TripShareData): RoteiroItem[] {
     const m = transportModeInfo(dest.transport_mode);
     const tempo = dest.duration_min != null ? ` · ≈ ${formatDuration(dest.duration_min)}` : '';
     const chega = dest.arrive_at ? ` · chega ${format(parseLocal(dest.arrive_at), 'HH:mm')}` : '';
-    const title = (dest.origin && dest.destination) ? `${dest.origin} → ${dest.destination}` : (dest.location || 'Trajeto');
+    const title = (dest.origin && dest.destination) ? `${shortPlace(dest.origin)} → ${shortPlace(dest.destination)}` : (dest.location ? shortPlace(dest.location) : 'Trajeto');
     const subtitle = (dest.origin && dest.destination) ? `${m.label}${tempo}${chega}`.trim() : undefined;
     push('destinos', 'Destinos', dest.id, quando, title, subtitle);
   });
@@ -156,21 +166,22 @@ export function buildRoteiroItems(d: TripShareData): RoteiroItem[] {
   });
   // Hospedagens (check-in e check-out; se não tiver datas, uma linha só)
   d.accommodations.forEach(a => {
+    const end = a.address ? shortPlace(a.address) : undefined;
     if (a.checkin_date || a.checkout_date) {
-      if (a.checkin_date) push('hospedagens', 'Hospedagens', `${a.id}:in`, a.checkin_date, `Check-in · ${a.name}`, a.address || undefined);
-      if (a.checkout_date) push('hospedagens', 'Hospedagens', `${a.id}:out`, a.checkout_date, `Check-out · ${a.name}`, a.address || undefined);
+      if (a.checkin_date) push('hospedagens', 'Hospedagens', `${a.id}:in`, a.checkin_date, `Check-in · ${a.name}`, end);
+      if (a.checkout_date) push('hospedagens', 'Hospedagens', `${a.id}:out`, a.checkout_date, `Check-out · ${a.name}`, end);
     } else {
-      push('hospedagens', 'Hospedagens', a.id, null, a.name, a.address || undefined);
+      push('hospedagens', 'Hospedagens', a.id, null, a.name, end);
     }
   });
   // Transporte Local
   d.transport.forEach(t => {
-    const subtitle = `${t.pickup_location || ''}${t.dropoff_location ? ` → ${t.dropoff_location}` : ''}`.trim() || undefined;
+    const subtitle = `${t.pickup_location ? shortPlace(t.pickup_location) : ''}${t.dropoff_location ? ` → ${shortPlace(t.dropoff_location)}` : ''}`.trim() || undefined;
     push('transporte', 'Transporte Local', t.id, t.start_date, t.transport_type, subtitle);
   });
   // Programação / Agenda
   d.events.forEach(e => {
-    let sub: string | undefined = e.location || undefined;
+    let sub: string | undefined = e.location ? shortPlace(e.location) : undefined;
     if (e.event_date && e.event_end) {
       const mins = Math.round((parseLocal(e.event_end).getTime() - parseLocal(e.event_date).getTime()) / 60000);
       const dur = `até ${format(parseLocal(e.event_end), 'HH:mm')}${mins > 0 ? ` · ${formatDuration(mins)}` : ''}`;
@@ -327,14 +338,17 @@ export async function renderTripImage(d: TripShareData, opts: TripShareOptions):
   const titleBigLH = 92;
   y += titleLines.length * titleBigLH + 18;
   y += 54;
-  const metaBits: string[] = [];
-  if (d.main_destination) metaBits.push(d.main_destination);
+  // Meta (destino + datas): quebra em linhas para endereços longos não saírem da moldura.
+  const metaLH = 38;
+  const metaLines: string[] = [];
+  m.font = `25px ${SANS}`;
+  if (d.main_destination) metaLines.push(...wrapLines(m, d.main_destination, CW - 40));
   if (d.start_date) {
     // parseLocal evita o deslocamento de fuso em datas "yyyy-MM-dd" (que vira o dia anterior).
     const dt = `${format(parseLocal(d.start_date), "dd 'de' MMM", { locale: ptBR })}${d.end_date ? ` – ${format(parseLocal(d.end_date), "dd 'de' MMM", { locale: ptBR })}` : ''}`;
-    metaBits.push(dt);
+    metaLines.push(dt);
   }
-  if (metaBits.length) y += 52;
+  if (metaLines.length) y += metaLines.length * metaLH + 16;
   y += 40;
 
   const layout = cards.map(c => {
@@ -385,10 +399,10 @@ export async function renderTripImage(d: TripShareData, opts: TripShareOptions):
   ornament(ctx, W / 2, hy + 14, 150);
   hy += 44;
 
-  if (metaBits.length) {
+  if (metaLines.length) {
     ctx.font = `25px ${SANS}`; ctx.fillStyle = MUTED; ctx.textAlign = 'center';
-    ctx.fillText(metaBits.join('   •   '), W / 2, hy + 8);
-    hy += 52;
+    let my = hy + 8;
+    for (const line of metaLines) { ctx.fillText(line, W / 2, my); my += metaLH; }
   }
 
   // Cartões

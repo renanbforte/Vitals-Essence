@@ -95,7 +95,7 @@ export function ShareTripDialog({ open, onOpenChange, data }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm max-h-[92vh] overflow-y-auto rounded-2xl">
+      <DialogContent className="max-w-sm max-h-[92vh] overflow-y-auto overflow-x-hidden rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Plane className="w-5 h-5 text-indigo-500" /> Compartilhar viagem
@@ -119,24 +119,22 @@ export function ShareTripDialog({ open, onOpenChange, data }: Props) {
               <p className="text-sm font-semibold">O que aparece no roteiro</p>
               <p className="text-[11px] text-muted-foreground">Desligue uma seção inteira ou itens específicos.</p>
             </div>
-            <div className="max-h-56 overflow-y-auto p-2 space-y-2">
+            <div className="max-h-56 overflow-y-auto overflow-x-hidden p-2 space-y-2">
               {sections.map(sec => {
                 const visibleCount = sec.items.filter(i => !hidden[i.id]).length;
                 const allShown = visibleCount === sec.items.length;
                 return (
                   <div key={sec.key} className="rounded-lg bg-muted/40 p-2">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold">{sec.label} <span className="text-muted-foreground font-normal">({visibleCount}/{sec.items.length})</span></p>
-                      <Switch checked={allShown} onCheckedChange={(v) => toggleSection(sec.key, v)} />
+                      <p className="text-xs font-semibold min-w-0 truncate">{sec.label} <span className="text-muted-foreground font-normal">({visibleCount}/{sec.items.length})</span></p>
+                      <Switch className="shrink-0" checked={allShown} onCheckedChange={(v) => toggleSection(sec.key, v)} />
                     </div>
                     <div className="mt-1.5 space-y-1">
                       {sec.items.map(it => (
-                        <label key={it.id} className="flex items-start gap-2 rounded-md px-1 py-1 hover:bg-background/60 cursor-pointer">
-                          <Checkbox className="mt-0.5" checked={!hidden[it.id]} onCheckedChange={(v) => toggleItem(it.id, !!v)} />
-                          <span className="flex-1 min-w-0">
-                            <span className={`block text-xs truncate ${hidden[it.id] ? 'text-muted-foreground line-through' : ''}`}>
-                              {it.time !== '—' && <span className="text-indigo-500 font-medium mr-1">{it.time}</span>}{it.title}
-                            </span>
+                        <label key={it.id} className="flex w-full min-w-0 items-start gap-2 rounded-md px-1 py-1 hover:bg-background/60 cursor-pointer">
+                          <Checkbox className="mt-0.5 shrink-0" checked={!hidden[it.id]} onCheckedChange={(v) => toggleItem(it.id, !!v)} />
+                          <span className={`block flex-1 min-w-0 truncate text-xs ${hidden[it.id] ? 'text-muted-foreground line-through' : ''}`}>
+                            {it.time !== '—' && <span className="text-indigo-500 font-medium mr-1">{it.time}</span>}{it.title}
                           </span>
                         </label>
                       ))}
@@ -148,17 +146,18 @@ export function ShareTripDialog({ open, onOpenChange, data }: Props) {
           </div>
         )}
 
-        {/* Prévia da imagem */}
-        <div className="rounded-2xl overflow-hidden border border-border bg-muted min-h-[200px] flex items-center justify-center">
+        {/* Prévia — largura cheia e legível; role dentro da caixa para ver tudo. */}
+        <div className="rounded-2xl overflow-y-auto overflow-x-hidden border border-border bg-muted min-h-[160px] max-h-[46vh]">
           {generating || !dataUrl ? (
-            <div className="flex flex-col items-center gap-2 py-10 text-muted-foreground">
+            <div className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">
               <Loader2 className="w-6 h-6 animate-spin" />
               <span className="text-xs">Montando a imagem…</span>
             </div>
           ) : (
-            <img src={dataUrl} alt="Prévia do roteiro" className="w-full h-auto" />
+            <img src={dataUrl} alt="Prévia do roteiro" className="block w-full h-auto" />
           )}
         </div>
+        <p className="-mt-1 text-center text-[11px] text-muted-foreground">Role a prévia para ver tudo · baixada em alta resolução.</p>
 
         {/* Ações */}
         <div className="grid grid-cols-2 gap-2">
