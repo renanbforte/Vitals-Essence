@@ -52,6 +52,7 @@ import TripSharingCard from '@/components/travel/TripSharingCard';
 import TripExpenseSplit from '@/components/travel/TripExpenseSplit';
 import TripChecklist from '@/components/travel/TripChecklist';
 import TripShoppingLink from '@/components/travel/TripShoppingLink';
+import { AddressNav } from '@/components/travel/AddressNav';
 import { useConfirm } from '@/hooks/useConfirm';
 import TripRecommendations from '@/components/travel/TripRecommendations';
 import { toast } from 'sonner';
@@ -378,6 +379,7 @@ export default function TripDetail() {
               renderItem={(item: TripAccommodation) => (
                 <div>
                   <p className="font-medium text-sm">{item.name}</p>
+                  <AddressNav address={item.address || item.name} className="mt-0.5" />
                   {item.checkin_date && <p className="text-xs text-muted-foreground">Check-in: {format(parseLocal(item.checkin_date), "dd/MM HH:mm")}{item.checkout_date && ` · Check-out: ${format(parseLocal(item.checkout_date), "dd/MM HH:mm")}`}</p>}
                   {(item.contact || (item as any).email) && <p className="text-xs text-muted-foreground">{item.contact}{item.contact && (item as any).email && ' · '}{(item as any).email}</p>}
                   {(item.cost ?? 0) > 0 && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{getTotal(item).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}</p>}
