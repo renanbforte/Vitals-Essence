@@ -544,6 +544,7 @@ export default function TripDetail() {
               accommodations={accommodations.items}
               events={events.items}
               transport={transport.items}
+              onAddAddress={(data) => events.create.mutate(data)}
             />
           </TabsContent>
 
