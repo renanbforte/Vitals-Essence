@@ -60,3 +60,30 @@ export function formatDistance(km: number | null | undefined): string {
   if (km < 10) return `${km.toFixed(1).replace('.', ',')} km`;
   return `${Math.round(km).toLocaleString('pt-BR')} km`;
 }
+
+// --- Horários (texto local 'yyyy-MM-ddTHH:mm') -----------------------------
+const p2 = (n: number) => String(n).padStart(2, '0');
+
+// 'yyyy-MM-ddTHH:mm' -> Date no fuso local (sem conversão de timezone).
+export function parseLocalDateTime(dt: string | null | undefined): Date | null {
+  if (!dt) return null;
+  const s = dt.substring(0, 16);
+  const [datePart, timePart] = s.split('T');
+  const [y, m, d] = datePart.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const [h, min] = (timePart || '00:00').split(':').map(Number);
+  return new Date(y, m - 1, d, h || 0, min || 0);
+}
+
+// Date -> 'yyyy-MM-ddTHH:mm'.
+export function formatLocalDateTime(d: Date): string {
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+
+// Soma (minutos > 0) ou subtrai (minutos < 0) de um datetime local.
+export function shiftLocalDateTime(dt: string, minutes: number): string | null {
+  const d = parseLocalDateTime(dt);
+  if (!d) return null;
+  d.setMinutes(d.getMinutes() + minutes);
+  return formatLocalDateTime(d);
+}

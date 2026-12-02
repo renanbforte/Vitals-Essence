@@ -42,6 +42,10 @@ export interface TripDestination {
   transport_mode: string | null;
   distance_km: number | null;
   duration_min: number | null;
+  // Horário: partida e chegada ('yyyy-MM-ddTHH:mm'). Um é digitado, o outro é
+  // calculado a partir do tempo estimado.
+  depart_at: string | null;
+  arrive_at: string | null;
 }
 
 export interface TripFlight {
