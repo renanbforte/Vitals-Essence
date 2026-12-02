@@ -3,6 +3,7 @@ export interface Trip {
   user_id: string;
   name: string;
   main_destination: string | null;
+  shopping_session_id: string | null;
   start_date: string | null;
   end_date: string | null;
   status: string;
@@ -50,6 +51,7 @@ export interface TripDestination {
   cost_per_km: number | null;
   toll_cost: number | null;
   cost: number | null;
+  paid: boolean;
 }
 
 export interface TripEmergency {

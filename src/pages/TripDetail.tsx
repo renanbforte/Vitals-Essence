@@ -51,6 +51,7 @@ import { formatDuration } from '@/lib/travelEstimate';
 import TripSharingCard from '@/components/travel/TripSharingCard';
 import TripExpenseSplit from '@/components/travel/TripExpenseSplit';
 import TripChecklist from '@/components/travel/TripChecklist';
+import TripShoppingLink from '@/components/travel/TripShoppingLink';
 import TripRecommendations from '@/components/travel/TripRecommendations';
 import { toast } from 'sonner';
 
@@ -151,9 +152,9 @@ export default function TripDetail() {
   // transporte, eventos e alimentação.
   const totalSpent = useMemo(() => {
     const expTotal = expenses.items.reduce((s, e) => s + getTotal(e), 0);
-    const itemTotal = [...flights.items, ...accommodations.items, ...transport.items, ...events.items, ...meals.items].reduce((s, i) => s + getTotal(i), 0);
+    const itemTotal = [...flights.items, ...accommodations.items, ...transport.items, ...events.items, ...meals.items, ...destinations.items].reduce((s, i) => s + getTotal(i), 0);
     return expTotal + itemTotal;
-  }, [expenses.items, flights.items, accommodations.items, transport.items, events.items, meals.items]);
+  }, [expenses.items, flights.items, accommodations.items, transport.items, events.items, meals.items, destinations.items]);
 
   // Envia a nova foto de capa: faz upload para o armazenamento, salva o caminho
   // na viagem e avisa com um "toast" de sucesso ou erro.
@@ -496,6 +497,15 @@ export default function TripDetail() {
               )}
             />
 
+            {/* Lista de compras vinculada (módulo Compras) — ver o mercado aqui também */}
+            {trip && (
+              <TripShoppingLink
+                tripId={tripId!}
+                linkedSessionId={trip.shopping_session_id}
+                tripTitle={trip.name}
+              />
+            )}
+
             {/* Documentação: passaporte, visto, seguro, etc., com validade e anexo */}
             <TripItemBlock
               title="Documentação" sectionImage={imgDocumentos} color="orange"
@@ -596,6 +606,7 @@ export default function TripDetail() {
               transport={transport.items}
               events={events.items}
               meals={meals.items}
+              destinations={destinations.items}
               budget={Number(trip.budget) || 0}
               currency={trip.currency || 'BRL'}
               participants={paidByParticipants}
@@ -609,6 +620,7 @@ export default function TripDetail() {
                   trip_transport: transport,
                   trip_events: events,
                   trip_meals: meals,
+                  trip_destinations: destinations,
                 };
                 const hook = updateMap[table];
                 if (hook) hook.update.mutate({ id, paid });

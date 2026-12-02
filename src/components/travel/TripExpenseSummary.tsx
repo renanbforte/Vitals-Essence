@@ -7,10 +7,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Plus, Trash2, Edit2, DollarSign, Plane, Hotel, Car, CalendarDays } from 'lucide-react';
+import { Plus, Trash2, Edit2, DollarSign, Plane, Hotel, Car, CalendarDays, Navigation } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
-import { EXPENSE_CATEGORIES, type TripExpense, type TripFlight, type TripAccommodation, type TripTransport, type TripEvent, type TripMeal } from '@/types/trips';
+import { EXPENSE_CATEGORIES, type TripExpense, type TripFlight, type TripAccommodation, type TripTransport, type TripEvent, type TripMeal, type TripDestination } from '@/types/trips';
 
 interface ParticipantInfo {
   id: string;
@@ -27,6 +27,7 @@ interface Props {
   transport?: TripTransport[];
   events?: TripEvent[];
   meals?: TripMeal[];
+  destinations?: TripDestination[];
   budget: number;
   currency: string;
   participants?: ParticipantInfo[];
@@ -51,7 +52,7 @@ function getExpenseTotal(e: TripExpense): number {
   return mode === 'unit' ? amount * qty : amount;
 }
 
-export default function TripExpenseSummary({ expenses, flights = [], accommodations = [], transport = [], events = [], meals = [], budget, currency, participants = [], onAddParticipant, onCreate, onUpdate, onDelete, onUpdateItemPaid }: Props) {
+export default function TripExpenseSummary({ expenses, flights = [], accommodations = [], transport = [], events = [], meals = [], destinations = [], budget, currency, participants = [], onAddParticipant, onCreate, onUpdate, onDelete, onUpdateItemPaid }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, any>>({});
@@ -64,9 +65,10 @@ export default function TripExpenseSummary({ expenses, flights = [], accommodati
       { key: 'transport', label: 'Transporte', icon: Car, items: transport, color: 'text-emerald-500' },
       { key: 'events', label: 'Programação', icon: CalendarDays, items: events, color: 'text-violet-500' },
       { key: 'meals', label: 'Alimentação/Mercado', icon: DollarSign, items: meals, color: 'text-rose-500' },
+      { key: 'destinations', label: 'Trajetos (carro)', icon: Navigation, items: destinations, color: 'text-indigo-500' },
     ];
     return areas.map(a => ({ ...a, total: a.items.reduce((s, i) => s + getItemCost(i), 0) }));
-  }, [flights, accommodations, transport, events, meals]);
+  }, [flights, accommodations, transport, events, meals, destinations]);
 
   const totalItemCosts = useMemo(() => itemCosts.reduce((s, a) => s + a.total, 0), [itemCosts]);
 
@@ -110,8 +112,11 @@ export default function TripExpenseSummary({ expenses, flights = [], accommodati
     meals.forEach(m => {
       if (getItemCost(m) > 0) items.push({ id: `meal_${m.id}`, realId: m.id, table: 'trip_meals', label: m.title, area: 'Alimentação', areaIcon: DollarSign, areaColor: 'text-rose-500', total: getItemCost(m), paidByName: findPaidBy(m), paid: !!(m as any).paid, date: m.meal_date });
     });
+    destinations.forEach(d => {
+      if (getItemCost(d) > 0) items.push({ id: `dest_${d.id}`, realId: d.id, table: 'trip_destinations', label: (d.origin && d.destination) ? `${d.origin} → ${d.destination}` : (d.location || 'Trajeto'), area: 'Trajeto', areaIcon: Navigation, areaColor: 'text-indigo-500', total: getItemCost(d), paidByName: findPaidBy(d), paid: !!d.paid, date: d.depart_at || d.start_date || undefined });
+    });
     return items;
-  }, [flights, accommodations, transport, events, meals, participants]);
+  }, [flights, accommodations, transport, events, meals, destinations, participants]);
 
   // Paid/pending totals across ALL items + expenses
   const totalPaid = useMemo(() => {
