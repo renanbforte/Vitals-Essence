@@ -561,7 +561,13 @@ export default function TripDetail() {
 
           {/* ABA CHECKLIST: lista de tarefas/itens a levar ou providenciar */}
           <TabsContent value="checklist" className="mt-0">
-            <TripChecklist tripId={tripId!} />
+            <TripChecklist
+              tripId={tripId!}
+              tripDays={trip.start_date && trip.end_date ? Math.max(1, Math.round((new Date(trip.end_date).getTime() - new Date(trip.start_date).getTime()) / 86400000) + 1) : null}
+              destination={trip.main_destination || null}
+              startDate={trip.start_date || null}
+              endDate={trip.end_date || null}
+            />
           </TabsContent>
 
           {/* ABA DICAS: sugestões (restaurantes, passeios) que podem ser adicionadas

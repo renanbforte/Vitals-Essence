@@ -6,7 +6,7 @@
 // como um "modelo" reutilizavel em outras viagens. Os dados ficam no Supabase.
 // ============================================================================
 import { useState, useEffect } from 'react';
-import { CheckSquare, Plus, Trash2, Save, Download } from 'lucide-react';
+import { CheckSquare, Plus, Trash2, Save, Download, Sparkles, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -48,9 +48,13 @@ const CATEGORIES = [
 // Dados que o componente recebe de fora: apenas o identificador da viagem.
 interface Props {
   tripId: string;
+  tripDays?: number | null;
+  destination?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
 }
 
-export default function TripChecklist({ tripId }: Props) {
+export default function TripChecklist({ tripId, tripDays, destination, startDate, endDate }: Props) {
   // Usuario logado (necessario para salvar itens e modelos vinculados a ele).
   const { user } = useAuth();
   // Lista de itens da checklist atual carregados do banco.
@@ -63,6 +67,8 @@ export default function TripChecklist({ tripId }: Props) {
   const [newQty, setNewQty] = useState(1);
   // Controla se o formulario de "adicionar item" esta aberto.
   const [showAdd, setShowAdd] = useState(false);
+  // Indica que a IA esta montando a checklist.
+  const [generating, setGenerating] = useState(false);
 
   // --- Estados dos modelos (templates) reutilizaveis ---
   // Lista de modelos salvos do usuario.
@@ -202,6 +208,47 @@ export default function TripChecklist({ tripId }: Props) {
     setShowLoadDialog(false);
   };
 
+  // A IA monta uma checklist-base pelo tempo/destino da viagem e adiciona os
+  // itens (sem repetir os que já existem).
+  const gerarComIA = async () => {
+    if (!user) return;
+    setGenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('trip-checklist', {
+        body: { days: tripDays, destination, startDate, endDate },
+      });
+      if (error) {
+        let msg = error.message;
+        try { const b = await (error as any).context?.json?.(); if (b?.error) msg = b.error; } catch { /* ignore */ }
+        throw new Error(msg);
+      }
+      if (data?.error) throw new Error(data.error);
+      const gerados: { category: string; item_name: string; quantity: number }[] = Array.isArray(data?.items) ? data.items : [];
+      if (gerados.length === 0) { toast.info('A IA não retornou itens. Tente novamente.'); return; }
+
+      const existing = new Set(items.map(i => `${i.category}::${i.item_name.toLowerCase()}`));
+      const toInsert = gerados
+        .filter(it => it.item_name && !existing.has(`${it.category}::${it.item_name.toLowerCase()}`))
+        .map((it, idx) => ({ trip_id: tripId, user_id: user.id, category: it.category, item_name: it.item_name, quantity: it.quantity || 1, order_index: idx }));
+
+      if (toInsert.length === 0) { toast.info('Os itens sugeridos já estão na sua checklist.'); return; }
+
+      const { data: inserted, error: insErr } = await supabase
+        .from('trip_checklist_items')
+        .insert(toInsert)
+        .select();
+      if (insErr) throw insErr;
+
+      setItems(prev => [...prev, ...(inserted as ChecklistItem[])]);
+      toast.success(`${toInsert.length} itens adicionados pela IA!`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'erro desconhecido';
+      toast.error(`Não consegui montar a checklist: ${msg}`);
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   // Exclui um modelo salvo da lista de modelos do usuario.
   const deleteTemplate = async (id: string) => {
     await supabase.from('trip_checklist_templates').delete().eq('id', id);
@@ -242,6 +289,17 @@ export default function TripChecklist({ tripId }: Props) {
               </div>
             )}
           </div>
+
+          {/* Montar com IA pelo tempo da viagem */}
+          <Button
+            onClick={gerarComIA}
+            disabled={generating}
+            className="w-full gap-1.5 bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white hover:opacity-90 text-xs"
+          >
+            {generating
+              ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Montando sua checklist...</>
+              : <><Sparkles className="w-3.5 h-3.5" /> Montar com IA (pelo tempo da viagem)</>}
+          </Button>
 
           {/* Template actions */}
           <div className="flex gap-2">
