@@ -33,7 +33,7 @@ function parseLocal(dateStr: string): Date {
   return new Date(y, m - 1, d);
 }
 import { motion } from 'framer-motion';
-import { ArrowLeft, MapPin, CalendarDays, DollarSign, Trash2, Edit2, Camera, Loader2 } from 'lucide-react';
+import { ArrowLeft, MapPin, CalendarDays, DollarSign, Trash2, Edit2, Camera, Loader2, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -53,6 +53,7 @@ import TripExpenseSplit from '@/components/travel/TripExpenseSplit';
 import TripChecklist from '@/components/travel/TripChecklist';
 import TripShoppingLink from '@/components/travel/TripShoppingLink';
 import { AddressNav } from '@/components/travel/AddressNav';
+import { ShareTripDialog } from '@/components/travel/ShareTripDialog';
 import { useConfirm } from '@/hooks/useConfirm';
 import TripRecommendations from '@/components/travel/TripRecommendations';
 import { toast } from 'sonner';
@@ -98,6 +99,7 @@ export default function TripDetail() {
   const [tripForm, setTripForm] = useState<any>({});
   const [coverUploading, setCoverUploading] = useState(false);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [showShare, setShowShare] = useState(false);
 
   // Guarda os nomes das pessoas que participam da viagem (dono + membros aceitos).
   const [tripMemberProfiles, setTripMemberProfiles] = useState<{ user_id: string; name: string }[]>([]);
@@ -240,6 +242,10 @@ export default function TripDetail() {
                   </span>
                 </Button>
               </label>
+              {/* Compartilhar o roteiro da viagem como imagem */}
+              <Button size="sm" variant="ghost" onClick={() => setShowShare(true)} className="text-white/80 hover:text-white hover:bg-white/10">
+                <Share2 className="w-4 h-4" />
+              </Button>
               {/* Editar dados da viagem */}
               <Button size="sm" variant="ghost" onClick={openEditTrip} className="text-white/80 hover:text-white hover:bg-white/10">
                 <Edit2 className="w-4 h-4" />
@@ -675,6 +681,26 @@ export default function TripDetail() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Compartilhar o roteiro da viagem como imagem elegante */}
+      <ShareTripDialog
+        open={showShare}
+        onOpenChange={setShowShare}
+        data={trip ? {
+          name: trip.name,
+          main_destination: trip.main_destination,
+          start_date: trip.start_date,
+          end_date: trip.end_date,
+          currency: trip.currency || 'BRL',
+          flights: flights.items,
+          accommodations: accommodations.items,
+          transport: transport.items,
+          events: events.items,
+          meals: meals.items,
+          destinations: destinations.items,
+          expenses: expenses.items,
+        } : null}
+      />
     </div>
   );
 }
