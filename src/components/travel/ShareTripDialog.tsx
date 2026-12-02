@@ -2,16 +2,18 @@
 // ShareTripDialog — COMPARTILHAR A VIAGEM COMO IMAGEM
 // ----------------------------------------------------------------------------
 // Gera uma imagem elegante com o roteiro organizado da viagem (trajetos, voos,
-// hospedagens e compromissos em ordem de horário, por dia) e deixa compartilhar
-// pelo menu do celular ou baixar. O usuário escolhe se inclui os custos — por
-// padrão não inclui, para mandar só o roteiro bonito.
+// hospedagens, transporte, agenda e alimentação em ordem de horário, por dia).
+// O usuário escolhe O QUE aparece: pode ligar/desligar seções inteiras ou itens
+// específicos, e decidir se inclui os custos. Compartilha pelo menu do celular
+// ou baixa.
 // ============================================================================
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Share2, Download, Loader2, Plane } from 'lucide-react';
-import { renderTripImage, type TripShareData } from '@/lib/tripShare';
+import { renderTripImage, buildRoteiroItems, ROTEIRO_SECTIONS, type TripShareData } from '@/lib/tripShare';
 import { shareOrDownloadImage, downloadImage } from '@/lib/coupleDateShare';
 import { useToast } from '@/hooks/use-toast';
 
@@ -24,16 +26,25 @@ interface Props {
 export function ShareTripDialog({ open, onOpenChange, data }: Props) {
   const { toast } = useToast();
   const [includeCosts, setIncludeCosts] = useState(false);
+  const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [dataUrl, setDataUrl] = useState<string>('');
   const [blob, setBlob] = useState<Blob | null>(null);
   const [generating, setGenerating] = useState(false);
   const [sharing, setSharing] = useState(false);
 
+  // Todos os itens do roteiro (de todas as seções), para montar a lista de escolha.
+  const allItems = useMemo(() => (data ? buildRoteiroItems(data) : []), [data]);
+  const hiddenIds = useMemo(() => Object.keys(hidden).filter(k => hidden[k]), [hidden]);
+  const hiddenKey = hiddenIds.join('|');
+
+  // Ao trocar de viagem, volta a mostrar tudo.
+  useEffect(() => { setHidden({}); }, [data?.name]);
+
   const generate = useCallback(async () => {
     if (!data) return;
     setGenerating(true);
     try {
-      const { blob, dataUrl } = await renderTripImage(data, { includeCosts });
+      const { blob, dataUrl } = await renderTripImage(data, { includeCosts, hiddenIds });
       setBlob(blob);
       setDataUrl(dataUrl);
     } catch (e) {
@@ -41,12 +52,12 @@ export function ShareTripDialog({ open, onOpenChange, data }: Props) {
     } finally {
       setGenerating(false);
     }
-  }, [data, includeCosts, toast]);
+  }, [data, includeCosts, hiddenIds, toast]);
 
   useEffect(() => {
     if (open) generate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, includeCosts, data?.name]);
+  }, [open, includeCosts, data?.name, hiddenKey]);
 
   const safeName = () => (data?.name || 'viagem').replace(/[^\p{L}\p{N} ]/gu, '').trim().replace(/\s+/g, '-').toLowerCase() || 'viagem';
 
@@ -67,6 +78,21 @@ export function ShareTripDialog({ open, onOpenChange, data }: Props) {
     if (res === 'downloaded') toast({ title: 'Imagem baixada ✈️' });
   };
 
+  // Liga/desliga uma seção inteira.
+  const toggleSection = (key: string, show: boolean) => {
+    setHidden(h => {
+      const next = { ...h };
+      allItems.filter(i => i.section === key).forEach(i => { next[i.id] = !show; });
+      return next;
+    });
+  };
+  const toggleItem = (id: string, show: boolean) => setHidden(h => ({ ...h, [id]: !show }));
+
+  // Seções que têm pelo menos um item.
+  const sections = ROTEIRO_SECTIONS
+    .map(s => ({ ...s, items: allItems.filter(i => i.section === s.key) }))
+    .filter(s => s.items.length > 0);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm max-h-[92vh] overflow-y-auto rounded-2xl">
@@ -77,6 +103,7 @@ export function ShareTripDialog({ open, onOpenChange, data }: Props) {
           <DialogDescription>Mande o roteiro da viagem numa imagem bonita.</DialogDescription>
         </DialogHeader>
 
+        {/* Toggle de custos */}
         <div className="flex items-center justify-between rounded-xl border border-border p-3">
           <div>
             <p className="text-sm font-semibold">Incluir custos</p>
@@ -85,6 +112,43 @@ export function ShareTripDialog({ open, onOpenChange, data }: Props) {
           <Switch checked={includeCosts} onCheckedChange={setIncludeCosts} />
         </div>
 
+        {/* O que aparece no roteiro */}
+        {sections.length > 0 && (
+          <div className="rounded-xl border border-border">
+            <div className="border-b border-border px-3 py-2">
+              <p className="text-sm font-semibold">O que aparece no roteiro</p>
+              <p className="text-[11px] text-muted-foreground">Desligue uma seção inteira ou itens específicos.</p>
+            </div>
+            <div className="max-h-56 overflow-y-auto p-2 space-y-2">
+              {sections.map(sec => {
+                const visibleCount = sec.items.filter(i => !hidden[i.id]).length;
+                const allShown = visibleCount === sec.items.length;
+                return (
+                  <div key={sec.key} className="rounded-lg bg-muted/40 p-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold">{sec.label} <span className="text-muted-foreground font-normal">({visibleCount}/{sec.items.length})</span></p>
+                      <Switch checked={allShown} onCheckedChange={(v) => toggleSection(sec.key, v)} />
+                    </div>
+                    <div className="mt-1.5 space-y-1">
+                      {sec.items.map(it => (
+                        <label key={it.id} className="flex items-start gap-2 rounded-md px-1 py-1 hover:bg-background/60 cursor-pointer">
+                          <Checkbox className="mt-0.5" checked={!hidden[it.id]} onCheckedChange={(v) => toggleItem(it.id, !!v)} />
+                          <span className="flex-1 min-w-0">
+                            <span className={`block text-xs truncate ${hidden[it.id] ? 'text-muted-foreground line-through' : ''}`}>
+                              {it.time !== '—' && <span className="text-indigo-500 font-medium mr-1">{it.time}</span>}{it.title}
+                            </span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Prévia da imagem */}
         <div className="rounded-2xl overflow-hidden border border-border bg-muted min-h-[200px] flex items-center justify-center">
           {generating || !dataUrl ? (
             <div className="flex flex-col items-center gap-2 py-10 text-muted-foreground">
@@ -96,6 +160,7 @@ export function ShareTripDialog({ open, onOpenChange, data }: Props) {
           )}
         </div>
 
+        {/* Ações */}
         <div className="grid grid-cols-2 gap-2">
           <Button onClick={handleShare} disabled={!blob || sharing} className="rounded-xl h-11 bg-indigo-500 hover:bg-indigo-600 text-white font-bold gap-2">
             {sharing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}

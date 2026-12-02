@@ -106,43 +106,39 @@ export interface TripShareData {
   expenses: TripExpense[];
 }
 
-export interface TripShareOptions { includeCosts: boolean }
+export interface TripShareOptions { includeCosts: boolean; hiddenIds?: string[] }
 
-interface RoteiroRow { date: Date | null; time: string; title: string; subtitle?: string }
+// Um item do roteiro, com id estável (para ligar/desligar) e a seção de origem.
+export interface RoteiroItem {
+  id: string;
+  section: string;       // chave da seção (destinos, voos, ...)
+  sectionLabel: string;  // nome amigável da seção
+  date: Date | null;
+  time: string;          // 'HH:mm' ou '—'
+  title: string;
+  subtitle?: string;
+}
 
-// Monta a lista de itens do roteiro (trajetos, voos, hospedagens, eventos,
-// transportes), ordenada por horário. Trajetos sem horário entram no fim.
-function buildRoteiro(d: TripShareData): RoteiroRow[] {
-  const timed: RoteiroRow[] = [];
-  const untimed: RoteiroRow[] = [];
+// Seções do roteiro, na ordem em que aparecem na viagem.
+export const ROTEIRO_SECTIONS: { key: string; label: string }[] = [
+  { key: 'destinos', label: 'Destinos' },
+  { key: 'voos', label: 'Voos' },
+  { key: 'hospedagens', label: 'Hospedagens' },
+  { key: 'transporte', label: 'Transporte Local' },
+  { key: 'agenda', label: 'Programação / Agenda' },
+  { key: 'alimentacao', label: 'Alimentação / Mercado' },
+];
 
-  d.flights.forEach(f => {
-    if (!f.departure_date) return;
-    timed.push({
-      date: parseLocal(f.departure_date), time: format(parseLocal(f.departure_date), 'HH:mm'),
-      title: `${f.airline || ''} ${f.flight_code || ''}`.trim() || 'Voo',
-      subtitle: `✈ ${f.origin || ''}${f.destination ? ` → ${f.destination}` : ''}`.trim(),
-    });
-  });
-  d.accommodations.forEach(a => {
-    if (a.checkin_date) timed.push({ date: parseLocal(a.checkin_date), time: format(parseLocal(a.checkin_date), 'HH:mm'), title: `Check-in · ${a.name}`, subtitle: a.address || undefined });
-    if (a.checkout_date) timed.push({ date: parseLocal(a.checkout_date), time: format(parseLocal(a.checkout_date), 'HH:mm'), title: `Check-out · ${a.name}`, subtitle: a.address || undefined });
-  });
-  d.events.forEach(e => {
-    if (!e.event_date) return;
-    let sub: string | undefined = e.location || undefined;
-    if (e.event_end) {
-      const mins = Math.round((parseLocal(e.event_end).getTime() - parseLocal(e.event_date).getTime()) / 60000);
-      const dur = `até ${format(parseLocal(e.event_end), 'HH:mm')}${mins > 0 ? ` · ${formatDuration(mins)}` : ''}`;
-      sub = sub ? `${sub} · ${dur}` : dur;
-    }
-    timed.push({ date: parseLocal(e.event_date), time: format(parseLocal(e.event_date), 'HH:mm'), title: e.title, subtitle: sub });
-  });
-  d.transport.forEach(t => {
-    if (!t.start_date) return;
-    timed.push({ date: parseLocal(t.start_date), time: format(parseLocal(t.start_date), 'HH:mm'), title: t.transport_type, subtitle: `${t.pickup_location || ''}${t.dropoff_location ? ` → ${t.dropoff_location}` : ''}`.trim() || undefined });
-  });
-  // Trajetos (Destinos): origem → destino com transporte e tempo.
+// Monta TODOS os itens do roteiro (de cada seção), mesmo os sem horário. Cada
+// item tem um id estável, para o usuário escolher o que aparece ou ocultar.
+export function buildRoteiroItems(d: TripShareData): RoteiroItem[] {
+  const out: RoteiroItem[] = [];
+  const push = (section: string, sectionLabel: string, id: string, dateStr: string | null | undefined, title: string, subtitle?: string) => {
+    const date = dateStr ? parseLocal(dateStr) : null;
+    out.push({ id: `${section}:${id}`, section, sectionLabel, date, time: date ? format(date, 'HH:mm') : '—', title, subtitle });
+  };
+
+  // Destinos (trajetos origem → destino com transporte e tempo)
   d.destinations.forEach(dest => {
     const quando = dest.depart_at || dest.start_date;
     const m = transportModeInfo(dest.transport_mode);
@@ -150,12 +146,44 @@ function buildRoteiro(d: TripShareData): RoteiroRow[] {
     const chega = dest.arrive_at ? ` · chega ${format(parseLocal(dest.arrive_at), 'HH:mm')}` : '';
     const title = (dest.origin && dest.destination) ? `${dest.origin} → ${dest.destination}` : (dest.location || 'Trajeto');
     const subtitle = (dest.origin && dest.destination) ? `${m.label}${tempo}${chega}`.trim() : undefined;
-    if (quando) timed.push({ date: parseLocal(quando), time: format(parseLocal(quando), 'HH:mm'), title, subtitle });
-    else untimed.push({ date: null, time: '—', title, subtitle });
+    push('destinos', 'Destinos', dest.id, quando, title, subtitle);
+  });
+  // Voos
+  d.flights.forEach(f => {
+    const title = `${f.airline || ''} ${f.flight_code || ''}`.trim() || 'Voo';
+    const subtitle = `${f.origin || ''}${f.destination ? ` → ${f.destination}` : ''}`.trim() || undefined;
+    push('voos', 'Voos', f.id, f.departure_date, title, subtitle);
+  });
+  // Hospedagens (check-in e check-out; se não tiver datas, uma linha só)
+  d.accommodations.forEach(a => {
+    if (a.checkin_date || a.checkout_date) {
+      if (a.checkin_date) push('hospedagens', 'Hospedagens', `${a.id}:in`, a.checkin_date, `Check-in · ${a.name}`, a.address || undefined);
+      if (a.checkout_date) push('hospedagens', 'Hospedagens', `${a.id}:out`, a.checkout_date, `Check-out · ${a.name}`, a.address || undefined);
+    } else {
+      push('hospedagens', 'Hospedagens', a.id, null, a.name, a.address || undefined);
+    }
+  });
+  // Transporte Local
+  d.transport.forEach(t => {
+    const subtitle = `${t.pickup_location || ''}${t.dropoff_location ? ` → ${t.dropoff_location}` : ''}`.trim() || undefined;
+    push('transporte', 'Transporte Local', t.id, t.start_date, t.transport_type, subtitle);
+  });
+  // Programação / Agenda
+  d.events.forEach(e => {
+    let sub: string | undefined = e.location || undefined;
+    if (e.event_date && e.event_end) {
+      const mins = Math.round((parseLocal(e.event_end).getTime() - parseLocal(e.event_date).getTime()) / 60000);
+      const dur = `até ${format(parseLocal(e.event_end), 'HH:mm')}${mins > 0 ? ` · ${formatDuration(mins)}` : ''}`;
+      sub = sub ? `${sub} · ${dur}` : dur;
+    }
+    push('agenda', 'Programação / Agenda', e.id, e.event_date, e.title, sub);
+  });
+  // Alimentação / Mercado
+  d.meals.forEach(me => {
+    push('alimentacao', 'Alimentação / Mercado', me.id, me.meal_date, me.title, me.description || undefined);
   });
 
-  timed.sort((a, b) => (a.date!.getTime()) - (b.date!.getTime()));
-  return [...timed, ...untimed];
+  return out;
 }
 
 // Soma os custos por categoria (só as que têm valor), para a seção de custos.
@@ -180,7 +208,11 @@ export async function renderTripImage(d: TripShareData, opts: TripShareOptions):
   const cardPadX = 54, cardInnerW = CW - cardPadX * 2;
   const cur = d.currency || 'BRL';
 
-  const roteiro = buildRoteiro(d);
+  const hidden = new Set(opts.hiddenIds || []);
+  const visible = buildRoteiroItems(d).filter(it => !hidden.has(it.id));
+  const timed = visible.filter(i => i.date).sort((a, b) => a.date!.getTime() - b.date!.getTime());
+  const untimed = visible.filter(i => !i.date);
+  const roteiro = [...timed, ...untimed];
   const costs = buildCosts(d);
   const showCosts = opts.includeCosts && costs.rows.length > 0;
 
@@ -189,7 +221,7 @@ export async function renderTripImage(d: TripShareData, opts: TripShareOptions):
   // --- Mede a seção "Roteiro" (com cabeçalhos de dia) -----------------------
   const dayHeadH = 56, timeH = 34, titleLH = 40, subLH = 34, rowGap = 26;
   // lista achatada de entradas: cabeçalho de dia ou linha
-  type Entry = { kind: 'day'; label: string } | { kind: 'row'; row: RoteiroRow };
+  type Entry = { kind: 'day'; label: string } | { kind: 'row'; row: RoteiroItem };
   const entries: Entry[] = [];
   let lastDay = '';
   for (const row of roteiro) {
@@ -206,7 +238,7 @@ export async function renderTripImage(d: TripShareData, opts: TripShareOptions):
     entries.push({ kind: 'row', row });
   }
 
-  const rowContentH = (row: RoteiroRow, iw: number) => {
+  const rowContentH = (row: RoteiroItem, iw: number) => {
     m.font = `29px ${SANS}`;
     const tLines = Math.max(1, wrapLines(m, row.title, iw - 56).length);
     m.font = `25px ${SANS}`;
@@ -229,6 +261,11 @@ export async function renderTripImage(d: TripShareData, opts: TripShareOptions):
     draw: (ctx, ix, iy) => {
       const lineX = ix + 9;
       let cy = iy;
+      if (entries.length === 0) {
+        ctx.font = `italic 26px ${SANS}`; ctx.fillStyle = MUTED; ctx.textAlign = 'left';
+        ctx.fillText('Nenhum item selecionado.', ix, cy);
+        return;
+      }
       for (const e of entries) {
         if (e.kind === 'day') {
           ctx.font = `bold 23px ${SANS}`; ctx.fillStyle = GOLD; ctx.textAlign = 'left';
