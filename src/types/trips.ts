@@ -46,6 +46,10 @@ export interface TripDestination {
   // calculado a partir do tempo estimado.
   depart_at: string | null;
   arrive_at: string | null;
+  // Custo do trajeto de carro: R$/km, pedágio e o total estimado.
+  cost_per_km: number | null;
+  toll_cost: number | null;
+  cost: number | null;
 }
 
 export interface TripEmergency {

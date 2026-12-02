@@ -18,7 +18,9 @@ import { LocationAutocomplete } from '@/components/ui/location-autocomplete';
 import { Plus, ChevronDown, ChevronUp, Edit2, Trash2, Copy, ArrowRight, Clock, Loader2, MapPin } from 'lucide-react';
 import { format } from 'date-fns';
 import type { TripDestination } from '@/types/trips';
+import { supabase } from '@/integrations/supabase/client';
 import { geocodeAddress } from '@/lib/geocode';
+import { formatCurrency } from '@/lib/finance';
 import {
   TRANSPORT_MODES, transportModeInfo, estimateTravel, formatDuration, formatDistance,
   parseLocalDateTime, shiftLocalDateTime,
@@ -60,6 +62,11 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
   // Estimativa (prévia e estado de cálculo).
   const [calc, setCalc] = useState(false);
   const [preview, setPreview] = useState<{ distanceKm: number; minutes: number } | 'erro' | null>(null);
+  // Custo (carro): R$/km, pedágio e estimativa de pedágio pela IA.
+  const [costPerKm, setCostPerKm] = useState<number>(1.25);
+  const [tollCost, setTollCost] = useState<string>('');
+  const [tollNote, setTollNote] = useState<string>('');
+  const [estTolls, setEstTolls] = useState(false);
 
   // Minutos de viagem disponíveis (da prévia calculada).
   const durationMin = preview && preview !== 'erro' ? preview.minutes : null;
@@ -68,9 +75,40 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
     ? (anchor === 'depart' ? shiftLocalDateTime(anchorTime, durationMin) : shiftLocalDateTime(anchorTime, -durationMin))
     : null;
 
+  // Custo (só faz sentido de carro): combustível (km × R$/km) + pedágio.
+  const isCarro = mode === 'carro';
+  const distKm = preview && preview !== 'erro' ? preview.distanceKm : null;
+  const fuelCost = isCarro && distKm != null ? Math.round(distKm * (costPerKm || 0) * 100) / 100 : null;
+  const tollNum = tollCost !== '' ? (Number(tollCost) || 0) : null;
+  const totalCost = (fuelCost != null || tollNum != null) ? Math.round(((fuelCost || 0) + (tollNum || 0)) * 100) / 100 : null;
+
+  // IA estima os pedágios do trajeto (aproximado).
+  const estimarPedagio = async () => {
+    if (!origin.trim() || !destination.trim()) return;
+    setEstTolls(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('trip-toll-estimate', {
+        body: { origin, destination, distanceKm: distKm },
+      });
+      if (error) {
+        let m = error.message;
+        try { const b = await (error as any).context?.json?.(); if (b?.error) m = b.error; } catch { /* ignore */ }
+        throw new Error(m);
+      }
+      if (data?.error) throw new Error(data.error);
+      setTollCost(data?.toll_cost != null ? String(data.toll_cost) : '0');
+      setTollNote(data?.note || (data?.has_tolls ? '' : 'Sem pedágios na rota estimada.'));
+    } catch {
+      setTollNote('Não consegui estimar os pedágios agora.');
+    } finally {
+      setEstTolls(false);
+    }
+  };
+
   const reset = () => {
     setOrigin(''); setDestination(''); setMode('carro');
     setAnchor('depart'); setAnchorTime(''); setNotes('');
+    setCostPerKm(1.25); setTollCost(''); setTollNote('');
     setPreview(null); setEditingId(null);
   };
 
@@ -82,6 +120,9 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
     setAnchorTime(d.depart_at || d.arrive_at || '');
     setNotes(d.notes || '');
     setPreview(d.duration_min != null && d.distance_km != null ? { distanceKm: d.distance_km, minutes: d.duration_min } : null);
+    setCostPerKm(d.cost_per_km ?? 1.25);
+    setTollCost(d.toll_cost != null ? String(d.toll_cost) : '');
+    setTollNote('');
     setEditingId(d.id); setShowForm(true);
   };
 
@@ -104,6 +145,12 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
   const handleSave = async () => {
     const est = preview && preview !== 'erro' ? preview : await calcular();
     const dur = est?.minutes ?? null;
+
+    // Custo: combustível (km × R$/km, só carro) + pedágio.
+    const distForCost = est?.distanceKm ?? null;
+    const fuel = isCarro && distForCost != null ? Math.round(distForCost * (costPerKm || 0) * 100) / 100 : null;
+    const toll = tollCost !== '' ? (Number(tollCost) || 0) : null;
+    const total = (fuel != null || toll != null) ? Math.round(((fuel || 0) + (toll || 0)) * 100) / 100 : null;
 
     // Resolve partida e chegada a partir da ponta escolhida + tempo estimado.
     let depart_at: string | null = null;
@@ -130,6 +177,9 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
       end_date: arrive_at ? arrive_at.slice(0, 10) : null,
       location: [origin.trim(), destination.trim()].filter(Boolean).join(' → ') || origin.trim() || destination.trim() || 'Destino',
       notes: notes.trim() || null,
+      cost_per_km: isCarro ? (costPerKm || null) : null,
+      toll_cost: toll,
+      cost: total,
     };
     if (editingId) onUpdate(editingId, payload);
     else onCreate(payload);
@@ -143,6 +193,7 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
       depart_at: d.depart_at, arrive_at: d.arrive_at,
       start_date: d.start_date, end_date: d.end_date,
       location: d.location, notes: d.notes,
+      cost_per_km: d.cost_per_km, toll_cost: d.toll_cost, cost: d.cost,
     });
   };
 
@@ -199,6 +250,12 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
                               <span className="italic">tempo não estimado</span>
                             )}
                           </div>
+                          {d.cost != null && d.cost > 0 && (
+                            <p className="mt-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                              💰 {formatCurrency(d.cost)}
+                              {d.toll_cost != null && d.toll_cost > 0 && <span className="font-normal text-muted-foreground"> · pedágio {formatCurrency(d.toll_cost)}</span>}
+                            </p>
+                          )}
                           {(d.depart_at || d.arrive_at) && (
                             <p className="mt-1 text-xs text-muted-foreground">
                               {d.depart_at && <>Sai <b className="font-medium text-foreground">{fmtDT(d.depart_at)}</b></>}
@@ -275,6 +332,33 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
               )}
               <p className="mt-1.5 text-[11px] text-muted-foreground">Estimativa pela distância e velocidade média do transporte — não é uma rota com trânsito em tempo real.</p>
             </div>
+
+            {/* Custo do carro: R$/km (combustível) + pedágio */}
+            {isCarro && (
+              <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs">Custo (carro)</Label>
+                  {totalCost != null && <span className="text-sm font-bold">{formatCurrency(totalCost)}</span>}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-[11px] text-muted-foreground">R$ por km</Label>
+                    <Input type="number" step="0.01" min="0" value={costPerKm} onChange={(e) => setCostPerKm(Math.max(0, Number(e.target.value) || 0))} />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] text-muted-foreground">Pedágio (R$)</Label>
+                    <Input type="number" step="0.01" min="0" value={tollCost} onChange={(e) => setTollCost(e.target.value)} placeholder="0,00" />
+                  </div>
+                </div>
+                <Button type="button" variant="outline" size="sm" className="w-full gap-1.5" disabled={estTolls || !origin.trim() || !destination.trim()} onClick={estimarPedagio}>
+                  {estTolls ? <><Loader2 className="h-4 w-4 animate-spin" /> Verificando pedágios...</> : <><MapPin className="h-4 w-4" /> Estimar pedágios com IA</>}
+                </Button>
+                {fuelCost != null
+                  ? <p className="text-[11px] text-muted-foreground">Combustível ≈ {formatCurrency(fuelCost)} ({formatDistance(distKm)} × {formatCurrency(costPerKm)}/km){tollNum ? ` + pedágio ${formatCurrency(tollNum)}` : ''}.</p>
+                  : <p className="text-[11px] text-muted-foreground">Calcule o tempo acima para estimar o combustível pela distância.</p>}
+                {tollNote && <p className="text-[11px] text-amber-600">{tollNote} (estimativa — confirme no trajeto real)</p>}
+              </div>
+            )}
 
             {/* Horário: sair às / chegar às — o app calcula o outro */}
             <div className="space-y-2">
