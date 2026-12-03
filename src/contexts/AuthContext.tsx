@@ -33,7 +33,7 @@ interface AuthContextType {
   session: Session | null;
   profile: Profile | null;
   loading: boolean;
-  signUp: (email: string, password: string, name: string) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string, name: string) => Promise<{ error: Error | null; needsConfirmation: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   updateProfile: (updates: Partial<Profile>) => void;
@@ -106,22 +106,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Endereço para onde o usuário volta após clicar no link de confirmação do e-mail.
     const redirectUrl = `${window.location.origin}/`;
 
-    const { error } = await supabase.auth.signUp({
-      email,
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim().toLowerCase(),   // normaliza (iOS pode mandar espaço/maiúscula)
       password,
       options: {
         emailRedirectTo: redirectUrl,
         data: { name }
       }
     });
-    
-    return { error };
+
+    // Sem erro e sem sessão = a confirmação de e-mail está ligada (precisa confirmar).
+    return { error, needsConfirmation: !error && !data.session };
   };
 
   // Faz login com e-mail e senha. Retorna erro se as credenciais estiverem erradas.
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({
-      email,
+      email: email.trim().toLowerCase(),
       password
     });
 

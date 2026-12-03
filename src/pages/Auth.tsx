@@ -56,44 +56,57 @@ export default function Auth() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    // Normaliza o e-mail (o iPhone costuma inserir espaço no fim ou a 1ª letra
+    // maiúscula via autopreenchimento) antes de validar e enviar ao servidor.
+    const cleanEmail = email.trim().toLowerCase();
+
     // Valida os campos antes de chamar o servidor; se houver erro, avisa e para.
-    // Cadastro e login pedem apenas e-mail e senha.
-    try {
-      authSchema.parse({ email, password });
-    } catch (err) {
-      if (err instanceof z.ZodError) {
-        toast.error(err.errors[0].message);
-        return;
-      }
+    const check = authSchema.safeParse({ email: cleanEmail, password });
+    if (!check.success) {
+      toast.error(check.error.errors[0].message);
+      return;
     }
 
     setLoading(true);
 
     // Fluxo de LOGIN: tenta entrar e trata mensagens de erro amigáveis.
     if (isLogin) {
-      const { error } = await signIn(email, password);
+      const { error } = await signIn(cleanEmail, password);
       if (error) {
         if (error.message.includes('Invalid login credentials')) {
           toast.error('Email ou senha incorretos');
+        } else if (/email not confirmed/i.test(error.message)) {
+          toast.error('Confirme seu email pelo link que enviamos antes de entrar.');
         } else {
-          toast.error('Erro ao fazer login');
+          toast.error(`Erro ao fazer login: ${error.message}`);
         }
       } else {
         toast.success('Bem-vindo de volta!');
         navigate('/');
       }
     } else {
-      // Fluxo de CADASTRO: cria a conta e trata o caso de email já existente.
+      // Fluxo de CADASTRO: cria a conta e trata os erros mais comuns.
       // Sem campo de nome: usamos a parte antes do "@" do e-mail como nome inicial
       // (o usuário pode ajustar depois no perfil).
-      const derivedName = (email.split('@')[0] || 'Usuário').trim();
-      const { error } = await signUp(email, password, derivedName);
+      const derivedName = (cleanEmail.split('@')[0] || 'Usuário').trim();
+      const { error, needsConfirmation } = await signUp(cleanEmail, password, derivedName);
       if (error) {
-        if (error.message.includes('already registered')) {
-          toast.error('Este email já está cadastrado');
+        const m = error.message || '';
+        if (/already registered|already been registered|user already exists/i.test(m)) {
+          toast.error('Este email já está cadastrado. Tente fazer login.');
+        } else if (/rate limit|too many requests|over_email_send/i.test(m)) {
+          toast.error('Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+        } else if (/password/i.test(m)) {
+          toast.error('Senha inválida (use pelo menos 6 caracteres).');
+        } else if (/valid email|invalid format|unable to validate email/i.test(m)) {
+          toast.error('Email inválido.');
         } else {
-          toast.error('Erro ao criar conta');
+          // Mostra a mensagem real para conseguirmos diagnosticar casos raros.
+          toast.error(`Erro ao criar conta: ${m}`);
         }
+      } else if (needsConfirmation) {
+        toast.success('Conta criada! Confirme pelo link enviado ao seu email para entrar.');
+        setIsLogin(true);
       } else {
         toast.success('Conta criada com sucesso!');
         navigate('/');
@@ -163,6 +176,11 @@ export default function Auth() {
                   <Input
                     id="forgot-email"
                     type="email"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    autoComplete="email"
+                    spellCheck={false}
                     placeholder="seu@email.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -211,6 +229,11 @@ export default function Auth() {
                     <Input
                       id="email"
                       type="email"
+                      inputMode="email"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      autoComplete="email"
+                      spellCheck={false}
                       placeholder="seu@email.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
@@ -228,6 +251,9 @@ export default function Auth() {
                     <Input
                       id="password"
                       type={showPassword ? 'text' : 'password'}
+                      autoComplete={isLogin ? 'current-password' : 'new-password'}
+                      autoCapitalize="none"
+                      autoCorrect="off"
                       placeholder="••••••••"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
