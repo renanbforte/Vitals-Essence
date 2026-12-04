@@ -9,9 +9,10 @@
 // Importações do React (ferramentas para guardar estados e reagir a mudanças)
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ArrowUpDown, TrendingUp, Plus, Settings2, LineChart } from 'lucide-react';
+import { ArrowUpDown, TrendingUp, Plus, Settings2, LineChart, CandlestickChart } from 'lucide-react';
 import { InvestTab } from '@/components/finance/InvestTab';
 import { PerformanceTab } from '@/components/finance/PerformanceTab';
+import { TradeCalculator } from '@/components/finance/TradeCalculator';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Header } from '@/components/Header';
 import { Button } from '@/components/ui/button';
@@ -377,27 +378,34 @@ export default function Finance() {
         {/* Sistema de ABAS: alterna entre "Fluxo" e "Investir" (Metas foi unificada em Investir) */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           {/* Barra com os dois botões de aba */}
-          <TabsList className="grid w-full grid-cols-3 h-14 rounded-2xl bg-card border border-border p-1.5 shadow-sm">
+          <TabsList className="grid w-full grid-cols-[1fr_1fr_1.5fr_1fr] sm:grid-cols-4 h-14 rounded-2xl bg-card border border-border p-1.5 shadow-sm">
             <TabsTrigger
               value="flow"
-              className="gap-1.5 rounded-xl font-bold text-sm data-[state=active]:gradient-finance data-[state=active]:text-white data-[state=active]:shadow-lg transition-all duration-300"
+              className="gap-1 sm:gap-1.5 px-1 sm:px-3 rounded-xl font-bold text-xs sm:text-sm data-[state=active]:gradient-finance data-[state=active]:text-white data-[state=active]:shadow-lg transition-all duration-300"
             >
-              <ArrowUpDown className="w-4 h-4 shrink-0" />
+              <ArrowUpDown className="hidden sm:block w-4 h-4 shrink-0" />
               <span className="truncate">Fluxo</span>
             </TabsTrigger>
             <TabsTrigger
               value="invest"
-              className="gap-1.5 rounded-xl font-bold text-sm data-[state=active]:gradient-finance data-[state=active]:text-white data-[state=active]:shadow-lg transition-all duration-300"
+              className="gap-1 sm:gap-1.5 px-1 sm:px-3 rounded-xl font-bold text-xs sm:text-sm data-[state=active]:gradient-finance data-[state=active]:text-white data-[state=active]:shadow-lg transition-all duration-300"
             >
-              <TrendingUp className="w-4 h-4 shrink-0" />
+              <TrendingUp className="hidden sm:block w-4 h-4 shrink-0" />
               <span className="truncate">Investir</span>
             </TabsTrigger>
             <TabsTrigger
               value="desempenho"
-              className="gap-1.5 rounded-xl font-bold text-sm data-[state=active]:gradient-finance data-[state=active]:text-white data-[state=active]:shadow-lg transition-all duration-300"
+              className="gap-1 sm:gap-1.5 px-1 sm:px-3 rounded-xl font-bold text-xs sm:text-sm data-[state=active]:gradient-finance data-[state=active]:text-white data-[state=active]:shadow-lg transition-all duration-300"
             >
-              <LineChart className="w-4 h-4 shrink-0" />
+              <LineChart className="hidden sm:block w-4 h-4 shrink-0" />
               <span className="truncate">Desempenho</span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="trade"
+              className="gap-1 sm:gap-1.5 px-1 sm:px-3 rounded-xl font-bold text-xs sm:text-sm data-[state=active]:gradient-finance data-[state=active]:text-white data-[state=active]:shadow-lg transition-all duration-300"
+            >
+              <CandlestickChart className="hidden sm:block w-4 h-4 shrink-0" />
+              <span className="truncate">Trade</span>
             </TabsTrigger>
           </TabsList>
 
@@ -490,6 +498,11 @@ export default function Finance() {
             {/* CONTEÚDO DA ABA "DESEMPENHO": tabela e gráfico mês a mês (Real/Planejado) */}
             <TabsContent value="desempenho" className="mt-6" key="desempenho">
               <PerformanceTab />
+            </TabsContent>
+
+            {/* CONTEÚDO DA ABA "TRADE": calculadora de pontos por dia no mini-índice */}
+            <TabsContent value="trade" className="mt-6" key="trade">
+              <TradeCalculator />
             </TabsContent>
           </AnimatePresence>
         </Tabs>
