@@ -11,7 +11,12 @@ import type { GeoPoint } from './geocode';
 // velocidade média usada no cálculo.
 export const TRANSPORT_MODES = [
   { value: 'carro', label: 'Carro', emoji: '🚗', factor: 1.3, kmh: 75 },
+  { value: 'moto', label: 'Moto', emoji: '🏍️', factor: 1.3, kmh: 70 },
+  { value: 'onibus', label: 'Ônibus (viagem)', emoji: '🚍', factor: 1.3, kmh: 72 },
   { value: 'transporte_publico', label: 'Transporte público', emoji: '🚌', factor: 1.35, kmh: 28 },
+  { value: 'trem', label: 'Trem', emoji: '🚆', factor: 1.15, kmh: 90 },
+  { value: 'metro', label: 'Metrô', emoji: '🚇', factor: 1.1, kmh: 35 },
+  { value: 'barco', label: 'Barco / Navio', emoji: '🚢', factor: 1.1, kmh: 35 },
   { value: 'a_pe', label: 'A pé', emoji: '🚶', factor: 1.15, kmh: 4.8 },
   { value: 'bicicleta', label: 'Bicicleta', emoji: '🚴', factor: 1.2, kmh: 15 },
   { value: 'aviao', label: 'Avião', emoji: '✈️', factor: 1.0, kmh: 750 },

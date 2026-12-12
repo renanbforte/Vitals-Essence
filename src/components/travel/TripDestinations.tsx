@@ -6,7 +6,7 @@
 // "Sair às X" OU "Chegar às X" — e o app calcula o outro usando o tempo
 // estimado. Os endereços abrem a rota no Waze/Google Maps.
 // ============================================================================
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { LocationAutocomplete } from '@/components/ui/location-autocomplete';
-import { Plus, ChevronDown, ChevronUp, Edit2, Trash2, Copy, ArrowRight, Clock, Loader2, MapPin } from 'lucide-react';
+import { Plus, ChevronDown, ChevronUp, Edit2, Trash2, Copy, ArrowRight, ArrowLeftRight, Clock, Loader2, MapPin } from 'lucide-react';
 import { format } from 'date-fns';
 import type { TripDestination } from '@/types/trips';
 import { supabase } from '@/integrations/supabase/client';
@@ -48,6 +48,20 @@ const fmtHora = (dt: string | null) => {
 
 export default function TripDestinations({ sectionImage, items, onCreate, onUpdate, onDelete }: Props) {
   const confirm = useConfirm();
+
+  // Mostra os trajetos SEMPRE em ordem de data (saída). Quem não tem data vai
+  // para o fim. A ordenação é só na exibição — não altera os dados salvos.
+  const sortedItems = useMemo(() => {
+    const chave = (d: TripDestination) => d.depart_at || d.start_date || d.arrive_at || '';
+    return [...items].sort((a, b) => {
+      const ka = chave(a), kb = chave(b);
+      if (!ka && !kb) return 0;
+      if (!ka) return 1;
+      if (!kb) return -1;
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+  }, [items]);
+
   const [expanded, setExpanded] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -56,9 +70,11 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
   const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
   const [mode, setMode] = useState<string>('carro');
-  // Horário: a pessoa ancora em "sair" ou "chegar" e informa o horário dessa ponta.
-  const [anchor, setAnchor] = useState<'depart' | 'arrive'>('depart');
-  const [anchorTime, setAnchorTime] = useState('');
+  // Horário: a pessoa ancora em "sair", "chegar" (o app calcula o outro) OU
+  // escolhe "os dois" e informa saída e chegada na mão (sem cálculo).
+  const [anchor, setAnchor] = useState<'depart' | 'arrive' | 'both'>('depart');
+  const [departTime, setDepartTime] = useState('');
+  const [arriveTime, setArriveTime] = useState('');
   const [notes, setNotes] = useState('');
 
   // Estimativa (prévia e estado de cálculo).
@@ -73,9 +89,8 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
   // Minutos de viagem disponíveis (da prévia calculada).
   const durationMin = preview && preview !== 'erro' ? preview.minutes : null;
   // A outra ponta do horário, calculada a partir do tempo estimado.
-  const outraPonta = anchorTime && durationMin != null
-    ? (anchor === 'depart' ? shiftLocalDateTime(anchorTime, durationMin) : shiftLocalDateTime(anchorTime, -durationMin))
-    : null;
+  const computedArrive = anchor === 'depart' && departTime && durationMin != null ? shiftLocalDateTime(departTime, durationMin) : null;
+  const computedDepart = anchor === 'arrive' && arriveTime && durationMin != null ? shiftLocalDateTime(arriveTime, -durationMin) : null;
 
   // Custo (só faz sentido de carro): combustível (km × R$/km) + pedágio.
   const isCarro = mode === 'carro';
@@ -109,7 +124,7 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
 
   const reset = () => {
     setOrigin(''); setDestination(''); setMode('carro');
-    setAnchor('depart'); setAnchorTime(''); setNotes('');
+    setAnchor('depart'); setDepartTime(''); setArriveTime(''); setNotes('');
     setCostPerKm(1.25); setTollCost(''); setTollNote('');
     setPreview(null); setEditingId(null);
   };
@@ -118,8 +133,10 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
   const openEdit = (d: TripDestination) => {
     setOrigin(d.origin || ''); setDestination(d.destination || d.location || '');
     setMode(d.transport_mode || 'carro');
-    setAnchor('depart');
-    setAnchorTime(d.depart_at || d.arrive_at || '');
+    setDepartTime(d.depart_at || '');
+    setArriveTime(d.arrive_at || '');
+    // Se já tem os dois horários salvos, abre no modo manual para não recalcular.
+    setAnchor(d.depart_at && d.arrive_at ? 'both' : (d.arrive_at && !d.depart_at ? 'arrive' : 'depart'));
     setNotes(d.notes || '');
     setPreview(d.duration_min != null && d.distance_km != null ? { distanceKm: d.distance_km, minutes: d.duration_min } : null);
     setCostPerKm(d.cost_per_km ?? 1.25);
@@ -157,14 +174,16 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
     // Resolve partida e chegada a partir da ponta escolhida + tempo estimado.
     let depart_at: string | null = null;
     let arrive_at: string | null = null;
-    if (anchorTime) {
-      if (anchor === 'depart') {
-        depart_at = anchorTime;
-        arrive_at = dur != null ? shiftLocalDateTime(anchorTime, dur) : null;
-      } else {
-        arrive_at = anchorTime;
-        depart_at = dur != null ? shiftLocalDateTime(anchorTime, -dur) : null;
-      }
+    if (anchor === 'both') {
+      // A pessoa informa os dois horários na mão — não calcula nada.
+      depart_at = departTime || null;
+      arrive_at = arriveTime || null;
+    } else if (anchor === 'depart' && departTime) {
+      depart_at = departTime;
+      arrive_at = dur != null ? shiftLocalDateTime(departTime, dur) : null;
+    } else if (anchor === 'arrive' && arriveTime) {
+      arrive_at = arriveTime;
+      depart_at = dur != null ? shiftLocalDateTime(arriveTime, -dur) : null;
     }
 
     const payload: Record<string, any> = {
@@ -199,6 +218,28 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
     });
   };
 
+  // Cria a VOLTA: um novo trajeto com origem e destino trocados (mesma distância,
+  // tempo e custos). Os horários vêm junto para a pessoa só ajustar a data.
+  const inverter = (d: TripDestination) => {
+    const origem = d.origin || '';
+    const destino = d.destination || '';
+    onCreate({
+      origin: destino || null, destination: origem || null, transport_mode: d.transport_mode,
+      distance_km: d.distance_km, duration_min: d.duration_min,
+      depart_at: d.depart_at, arrive_at: d.arrive_at,
+      start_date: d.start_date, end_date: d.end_date,
+      location: [destino, origem].filter(Boolean).join(' → ') || d.location,
+      notes: d.notes,
+      cost_per_km: d.cost_per_km, toll_cost: d.toll_cost, cost: d.cost,
+    });
+  };
+
+  // Troca origem ↔ destino DENTRO do formulário (enquanto preenche/edita).
+  const inverterCampos = () => {
+    const o = origin, dst = destination;
+    setOrigin(dst); setDestination(o); setPreview(null);
+  };
+
   const onFieldChange = (fn: () => void) => { fn(); setPreview(null); };
 
   return (
@@ -227,7 +268,7 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
           <CardContent className="space-y-2 px-4 pb-4 pt-0">
             {items.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted-foreground">Nenhum destino. Clique + para adicionar um trajeto (de um local a outro).</p>
-            ) : items.map((d) => {
+            ) : sortedItems.map((d) => {
               const m = transportModeInfo(d.transport_mode);
               const ehTrajeto = !!(d.origin && d.destination);
               return (
@@ -280,6 +321,9 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
                     </div>
                     <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(d)} title="Editar"><Edit2 className="h-3.5 w-3.5" /></Button>
+                      {ehTrajeto && (
+                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => inverter(d)} title="Criar volta (inverter origem e destino)"><ArrowLeftRight className="h-3.5 w-3.5" /></Button>
+                      )}
                       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => duplicar(d)} title="Duplicar"><Copy className="h-3.5 w-3.5" /></Button>
                       <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={async () => { if (await confirm({ description: 'Excluir este destino?', confirmText: 'Excluir', destructive: true })) onDelete(d.id); }} title="Excluir"><Trash2 className="h-3.5 w-3.5" /></Button>
                     </div>
@@ -301,7 +345,11 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
               <Label className="text-xs">Origem (de onde)</Label>
               <LocationAutocomplete value={origin} onChange={(v) => onFieldChange(() => setOrigin(v))} placeholder="Ponto de partida..." />
             </div>
-            <div className="flex justify-center text-muted-foreground"><ArrowRight className="h-4 w-4" /></div>
+            <div className="flex justify-center">
+              <Button type="button" variant="ghost" size="sm" className="h-7 gap-1.5 text-xs text-muted-foreground" onClick={inverterCampos} disabled={!origin && !destination} title="Trocar origem e destino">
+                <ArrowLeftRight className="h-3.5 w-3.5" /> Inverter
+              </Button>
+            </div>
             <div>
               <Label className="text-xs">Destino (para onde)</Label>
               <LocationAutocomplete value={destination} onChange={(v) => onFieldChange(() => setDestination(v))} placeholder="Ponto de chegada..." />
@@ -362,32 +410,56 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
               </div>
             )}
 
-            {/* Horário: sair às / chegar às — o app calcula o outro */}
+            {/* Horário: sair às / chegar às (calcula o outro) OU os dois na mão */}
             <div className="space-y-2">
               <Label className="text-xs">Horário</Label>
-              <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
-                {(['depart', 'arrive'] as const).map((a) => (
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+                {([['depart', 'Sair às'], ['arrive', 'Chegar às'], ['both', 'Os dois']] as const).map(([a, rotulo]) => (
                   <button
                     key={a}
                     type="button"
                     onClick={() => setAnchor(a)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${anchor === a ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}
+                    className={`rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${anchor === a ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}
                   >
-                    {a === 'depart' ? 'Quero sair às' : 'Quero chegar às'}
+                    {rotulo}
                   </button>
                 ))}
               </div>
-              <Input type="datetime-local" value={anchorTime} onChange={(e) => setAnchorTime(e.target.value)} />
-              {anchorTime && (
-                durationMin != null ? (
-                  <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:bg-sky-950/40 dark:text-sky-300">
-                    {anchor === 'depart'
-                      ? <>Chega aproximadamente <b>{fmtDT(outraPonta)}</b>.</>
-                      : <>Precisa sair aproximadamente <b>{fmtDT(outraPonta)}</b>.</>}
-                  </p>
-                ) : (
-                  <p className="text-[11px] text-muted-foreground">Calcule o tempo acima para ver o horário de {anchor === 'depart' ? 'chegada' : 'saída'}.</p>
-                )
+
+              {anchor === 'both' ? (
+                // Dois campos: a pessoa define saída e chegada manualmente.
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-[11px] text-muted-foreground">Saída</Label>
+                    <Input type="datetime-local" value={departTime} onChange={(e) => setDepartTime(e.target.value)} />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] text-muted-foreground">Chegada</Label>
+                    <Input type="datetime-local" value={arriveTime} onChange={(e) => setArriveTime(e.target.value)} />
+                  </div>
+                </div>
+              ) : anchor === 'depart' ? (
+                <>
+                  <Input type="datetime-local" value={departTime} onChange={(e) => setDepartTime(e.target.value)} />
+                  {departTime && (
+                    durationMin != null ? (
+                      <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:bg-sky-950/40 dark:text-sky-300">Chega aproximadamente <b>{fmtDT(computedArrive)}</b>.</p>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground">Calcule o tempo acima para ver o horário de chegada (ou use “Os dois”).</p>
+                    )
+                  )}
+                </>
+              ) : (
+                <>
+                  <Input type="datetime-local" value={arriveTime} onChange={(e) => setArriveTime(e.target.value)} />
+                  {arriveTime && (
+                    durationMin != null ? (
+                      <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:bg-sky-950/40 dark:text-sky-300">Precisa sair aproximadamente <b>{fmtDT(computedDepart)}</b>.</p>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground">Calcule o tempo acima para ver o horário de saída (ou use “Os dois”).</p>
+                    )
+                  )}
+                </>
               )}
             </div>
 
