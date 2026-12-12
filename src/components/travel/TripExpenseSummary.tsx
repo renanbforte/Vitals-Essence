@@ -347,9 +347,16 @@ export default function TripExpenseSummary({ expenses, flights = [], accommodati
                 <span>{fmt(totalItemCosts)}</span>
               </div>
               {fuelTotal > 0 && (
-                <div className="mt-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 p-2 flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-1.5">⛽ Combustível (gasolina) da viagem{tollTotal > 0 && <span className="text-muted-foreground">· 🛣️ pedágios {fmt(tollTotal)}</span>}</span>
-                  <span className="font-bold text-indigo-600 dark:text-indigo-400">{fmt(fuelTotal)}</span>
+                <div className="mt-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 p-2 flex items-center justify-between gap-2 text-xs">
+                  <span className="flex flex-wrap items-center gap-x-1.5 min-w-0">⛽ Combustível (gasolina) da viagem{tollTotal > 0 && <span className="text-muted-foreground">· 🛣️ pedágios {fmt(tollTotal)}</span>}
+                    {financeEnabled && tripId && linkOf('trip_fuel', tripId) && (
+                      <Badge className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 gap-0.5"><CreditCard className="h-2.5 w-2.5" />Financeiro</Badge>
+                    )}
+                  </span>
+                  <span className="flex items-center gap-1 shrink-0">
+                    <span className="font-bold text-indigo-600 dark:text-indigo-400">{fmt(fuelTotal)}</span>
+                    {financeEnabled && tripId && renderFinanceBtn('trip_fuel', tripId, 'Combustível (gasolina) da viagem', fuelTotal)}
+                  </span>
                 </div>
               )}
             </div>

@@ -548,8 +548,17 @@ export function useFinancialFlow(selectedMonth: Date) {
     const srcTable = (src as any)?.trip_source_table as string | undefined;
     const srcId = (src as any)?.trip_source_id as string | undefined;
     if (srcTable && srcId) {
-      await supabase.from(srcTable as any).delete().eq('id', srcId);
-      toast({ title: 'Lançamento e custo da viagem excluídos' });
+      const REAL_TRIP_TABLES = ['trip_expenses', 'trip_flights', 'trip_accommodations', 'trip_transport', 'trip_events', 'trip_meals', 'trip_destinations'];
+      if (REAL_TRIP_TABLES.includes(srcTable)) {
+        // Custo real: apaga a linha na viagem; o gatilho remove as parcelas no Financeiro.
+        await supabase.from(srcTable as any).delete().eq('id', srcId);
+        toast({ title: 'Lançamento e custo da viagem excluídos' });
+      } else {
+        // Vínculo virtual (ex.: combustível agregado): apaga só a série no Financeiro.
+        await supabase.from('financial_transactions').delete()
+          .eq('trip_source_table', srcTable).eq('trip_source_id', srcId).eq('user_id', user.id);
+        toast({ title: 'Lançamento excluído' });
+      }
       fetchTransactions();
       return;
     }
