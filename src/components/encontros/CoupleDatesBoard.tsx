@@ -8,7 +8,7 @@
 // ============================================================================
 import { useMemo, useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Heart, Plus, MapPin, Backpack, Clock, Trash2, Pencil, Star, Lightbulb, CalendarCheck, Sparkles, Car, ArrowDownUp, Eye, EyeOff, RotateCcw, Shuffle, X, ArrowUpToLine, Share2 } from 'lucide-react';
+import { Heart, Plus, MapPin, Backpack, Clock, Trash2, Pencil, Star, Lightbulb, CalendarCheck, Sparkles, Car, ArrowDownUp, Eye, EyeOff, RotateCcw, Shuffle, X, ArrowUpToLine, Share2, Plane } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -17,6 +17,10 @@ import { useCoupleDates, totalDateCost, type CoupleDate } from '@/hooks/useCoupl
 import { categoryOf, DATE_CATEGORIES } from './coupleDateCategories';
 import { CoupleDateDialog, clearCoupleDateDraft, hasPendingNewCoupleDateDraft } from './CoupleDateDialog';
 import { ShareCoupleDateDialog } from './ShareCoupleDateDialog';
+import { sendCoupleDateToTrip, getCoupleDateTripLinks } from '@/lib/coupleDateToTrip';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/hooks/use-toast';
+import { useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 
@@ -42,6 +46,33 @@ export function CoupleDatesBoard() {
   const [shareDate, setShareDate] = useState<CoupleDate | null>(null);
   const [filterCat, setFilterCat] = useState('all');
   const [sortBy, setSortBy] = useState('recent');
+
+  // Envio para Viagens + vínculos existentes (encontro.id -> viagem.id).
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const navigate = useNavigate();
+  const [tripLinks, setTripLinks] = useState<Record<string, string>>({});
+  const [sendingId, setSendingId] = useState<string | null>(null);
+  useEffect(() => {
+    if (user) getCoupleDateTripLinks(user.id).then(setTripLinks).catch(() => {});
+  }, [user]);
+
+  const enviarParaViagem = async (date: CoupleDate) => {
+    const existente = tripLinks[date.id];
+    if (existente) { navigate(`/viagens/${existente}`); return; } // já vinculado: abre a viagem
+    if (!user || sendingId) return;
+    setSendingId(date.id);
+    try {
+      const tripId = await sendCoupleDateToTrip(date, user.id);
+      setTripLinks(prev => ({ ...prev, [date.id]: tripId }));
+      toast({ title: 'Enviado para Viagens!', description: 'Abrindo a viagem para você detalhar...' });
+      navigate(`/viagens/${tripId}`);
+    } catch {
+      toast({ title: 'Erro ao enviar para Viagens', variant: 'destructive' });
+    } finally {
+      setSendingId(null);
+    }
+  };
   // Ocultar os custos de todos os encontros (lembra a escolha no aparelho).
   const [hideCosts, setHideCosts] = useState(() => {
     try { return localStorage.getItem('coupleDatesHideCosts') === '1'; } catch { return false; }
@@ -158,6 +189,9 @@ export function CoupleDatesBoard() {
               advanceLabel={nextDate.status === 'idea' ? 'Planejar' : undefined}
               onDone={(d) => setRating({ date: d, stars: 0 })}
               onShare={setShareDate}
+              onSendToTrip={enviarParaViagem}
+              tripLinkId={tripLinks[nextDate.id]}
+              sending={sendingId === nextDate.id}
               onDelete={deleteDate}
             />
           ) : (
@@ -214,9 +248,9 @@ export function CoupleDatesBoard() {
       )}
 
       {/* Grupos (o "próximo" não se repete aqui; ele fica no topo) */}
-      <Section title="Ideias" icon={Lightbulb} items={groups.idea.filter(d => d.id !== nextDate?.id)} empty="Sonhe um encontro novo" hideCosts={hideCosts} onEdit={openEdit} onAdvance={(d) => updateDate(d.id, { status: 'planned' })} advanceLabel="Planejar" onDone={(d) => setRating({ date: d, stars: 0 })} onSetNext={(d) => setNext(d.id)} onShare={setShareDate} onDelete={deleteDate} />
-      <Section title="Planejados" icon={CalendarCheck} items={groups.planned.filter(d => d.id !== nextDate?.id)} empty="Marque uma data para um encontro" hideCosts={hideCosts} onEdit={openEdit} onDone={(d) => setRating({ date: d, stars: 0 })} onSetNext={(d) => setNext(d.id)} onShare={setShareDate} onDelete={deleteDate} />
-      <Section title="Já vivemos" icon={Sparkles} items={groups.done} empty="Os encontros vividos aparecem aqui" hideCosts={hideCosts} onEdit={openEdit} onReopen={(d) => updateDate(d.id, { status: 'planned', done_date: null, rating: null })} onShare={setShareDate} onDelete={deleteDate} done />
+      <Section title="Ideias" icon={Lightbulb} items={groups.idea.filter(d => d.id !== nextDate?.id)} empty="Sonhe um encontro novo" hideCosts={hideCosts} onEdit={openEdit} onAdvance={(d) => updateDate(d.id, { status: 'planned' })} advanceLabel="Planejar" onDone={(d) => setRating({ date: d, stars: 0 })} onSetNext={(d) => setNext(d.id)} onShare={setShareDate} onSendToTrip={enviarParaViagem} tripLinks={tripLinks} sendingId={sendingId} onDelete={deleteDate} />
+      <Section title="Planejados" icon={CalendarCheck} items={groups.planned.filter(d => d.id !== nextDate?.id)} empty="Marque uma data para um encontro" hideCosts={hideCosts} onEdit={openEdit} onDone={(d) => setRating({ date: d, stars: 0 })} onSetNext={(d) => setNext(d.id)} onShare={setShareDate} onSendToTrip={enviarParaViagem} tripLinks={tripLinks} sendingId={sendingId} onDelete={deleteDate} />
+      <Section title="Já vivemos" icon={Sparkles} items={groups.done} empty="Os encontros vividos aparecem aqui" hideCosts={hideCosts} onEdit={openEdit} onReopen={(d) => updateDate(d.id, { status: 'planned', done_date: null, rating: null })} onShare={setShareDate} onSendToTrip={enviarParaViagem} tripLinks={tripLinks} sendingId={sendingId} onDelete={deleteDate} done />
 
       {/* Formulário de criar/editar */}
       <CoupleDateDialog
@@ -259,7 +293,7 @@ export function CoupleDatesBoard() {
 }
 
 // Uma seção (etapa) com seus cartões.
-function Section({ title, icon: Icon, items, empty, hideCosts, onEdit, onAdvance, advanceLabel, onDone, onReopen, onSetNext, onShare, onDelete, done }: {
+function Section({ title, icon: Icon, items, empty, hideCosts, onEdit, onAdvance, advanceLabel, onDone, onReopen, onSetNext, onShare, onSendToTrip, tripLinks, sendingId, onDelete, done }: {
   title: string;
   icon: React.ElementType;
   items: CoupleDate[];
@@ -272,6 +306,9 @@ function Section({ title, icon: Icon, items, empty, hideCosts, onEdit, onAdvance
   onReopen?: (d: CoupleDate) => void;
   onSetNext?: (d: CoupleDate) => void;
   onShare?: (d: CoupleDate) => void;
+  onSendToTrip?: (d: CoupleDate) => void;
+  tripLinks?: Record<string, string>;
+  sendingId?: string | null;
   onDelete: (id: string) => void;
   done?: boolean;
 }) {
@@ -283,7 +320,7 @@ function Section({ title, icon: Icon, items, empty, hideCosts, onEdit, onAdvance
       </h3>
       {items.map((d, i) => (
         <motion.div key={d.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
-          <DateCard date={d} hideCosts={hideCosts} onEdit={onEdit} onAdvance={onAdvance} advanceLabel={advanceLabel} onDone={onDone} onReopen={onReopen} onSetNext={onSetNext} onShare={onShare} onDelete={onDelete} done={done} />
+          <DateCard date={d} hideCosts={hideCosts} onEdit={onEdit} onAdvance={onAdvance} advanceLabel={advanceLabel} onDone={onDone} onReopen={onReopen} onSetNext={onSetNext} onShare={onShare} onSendToTrip={onSendToTrip} tripLinkId={tripLinks?.[d.id]} sending={sendingId === d.id} onDelete={onDelete} done={done} />
         </motion.div>
       ))}
     </div>
@@ -291,7 +328,7 @@ function Section({ title, icon: Icon, items, empty, hideCosts, onEdit, onAdvance
 }
 
 // Cartão de um encontro.
-function DateCard({ date, hideCosts, onEdit, onAdvance, advanceLabel, onDone, onReopen, onSetNext, onShare, onDelete, done }: {
+function DateCard({ date, hideCosts, onEdit, onAdvance, advanceLabel, onDone, onReopen, onSetNext, onShare, onSendToTrip, tripLinkId, sending, onDelete, done }: {
   date: CoupleDate;
   hideCosts?: boolean;
   onEdit: (d: CoupleDate) => void;
@@ -301,6 +338,9 @@ function DateCard({ date, hideCosts, onEdit, onAdvance, advanceLabel, onDone, on
   onReopen?: (d: CoupleDate) => void;
   onSetNext?: (d: CoupleDate) => void;
   onShare?: (d: CoupleDate) => void;
+  onSendToTrip?: (d: CoupleDate) => void;
+  tripLinkId?: string;
+  sending?: boolean;
   onDelete: (id: string) => void;
   done?: boolean;
 }) {
@@ -359,6 +399,17 @@ function DateCard({ date, hideCosts, onEdit, onAdvance, advanceLabel, onDone, on
         {done && onReopen && (
           <Button size="sm" variant="outline" onClick={() => onReopen(date)} className="flex-1 h-8 text-xs gap-1 border-pink-500/30 text-pink-600">
             <RotateCcw className="w-3.5 h-3.5" /> Voltar p/ Planejados
+          </Button>
+        )}
+        {onSendToTrip && (
+          <Button
+            size="icon" variant="ghost"
+            className={`h-8 w-8 ${tripLinkId ? 'text-sky-600' : 'text-sky-500'}`}
+            onClick={() => onSendToTrip(date)}
+            disabled={sending}
+            title={tripLinkId ? 'Ver na viagem vinculada' : 'Enviar para Viagens (detalhar lá)'}
+          >
+            <Plane className={`w-3.5 h-3.5 ${sending ? 'animate-pulse' : ''}`} />
           </Button>
         )}
         {onShare && (
