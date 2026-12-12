@@ -30,7 +30,7 @@ function parseLocalDate(dateStr: string): Date {
 }
 
 import { motion } from 'framer-motion';
-import { Plus, Plane, MapPin, Calendar, ArrowLeft, DollarSign, Bell, Check, X, Map as MapIcon, ChevronDown, ChevronUp, CheckCircle2 } from 'lucide-react';
+import { Plus, Plane, MapPin, Calendar, ArrowLeft, DollarSign, Bell, Check, X, Map as MapIcon, ChevronDown, ChevronUp, CheckCircle2, Search, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -69,6 +69,35 @@ export default function Viagens() {
   const doneTrips = useMemo(() => sortedTrips.filter(t => t.status === 'completed'), [sortedTrips]);
   // Seção "Concluídas" começa recolhida.
   const [showDone, setShowDone] = useState(false);
+
+  // --- Busca e filtro por período (cobre concluídas e não concluídas) ------
+  const [search, setSearch] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const hasFilter = !!(search.trim() || fromDate || toDate);
+  const clearFilters = () => { setSearch(''); setFromDate(''); setToDate(''); };
+
+  // Resultado filtrado (sobre TODAS as viagens, em ordem de data).
+  const filteredTrips = useMemo(() => {
+    // Ignora maiúsculas E acentos (ex.: "formula" acha "FÓRMULA").
+    const semAcento = (s: string) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const q = semAcento(search.trim());
+    return sortedTrips.filter(t => {
+      if (q) {
+        const hay = semAcento(`${t.name || ''} ${t.main_destination || ''}`);
+        if (!hay.includes(q)) return false;
+      }
+      if (fromDate || toDate) {
+        const s = (t.start_date || t.end_date || '').slice(0, 10);
+        const e = (t.end_date || t.start_date || '').slice(0, 10);
+        if (!s) return false;                       // sem data não entra no período
+        if (fromDate && e < fromDate) return false; // termina antes do período
+        if (toDate && s > toDate) return false;     // começa depois do período
+      }
+      return true;
+    });
+  }, [sortedTrips, search, fromDate, toDate]);
   // Controla se o formulário "Nova Viagem" está aberto.
   const [showNew, setShowNew] = useState(false);
   // Guarda o que o usuário digita no formulário de nova viagem.
@@ -304,8 +333,43 @@ export default function Viagens() {
           </Card>
         )}
 
-        {/* Área principal: 3 situações possíveis —
-            1) carregando, 2) nenhuma viagem (estado vazio), 3) lista de cartões */}
+        {/* Busca + filtro por período (aparece quando há viagens) */}
+        {!isLoading && trips.length > 0 && (
+          <div className="mb-3 space-y-2">
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar por nome ou destino..." className="pl-9" />
+              </div>
+              <Button variant={(showFilters || fromDate || toDate) ? 'default' : 'outline'} size="icon" onClick={() => setShowFilters(v => !v)} title="Filtrar por período">
+                <SlidersHorizontal className="w-4 h-4" />
+              </Button>
+            </div>
+            {showFilters && (
+              <div className="flex items-end gap-2 rounded-xl border border-border bg-card p-3">
+                <div className="flex-1">
+                  <Label className="text-xs text-muted-foreground">De</Label>
+                  <Input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} />
+                </div>
+                <div className="flex-1">
+                  <Label className="text-xs text-muted-foreground">Até</Label>
+                  <Input type="date" value={toDate} onChange={e => setToDate(e.target.value)} />
+                </div>
+                {(fromDate || toDate) && (
+                  <Button variant="ghost" size="icon" onClick={() => { setFromDate(''); setToDate(''); }} title="Limpar período"><X className="w-4 h-4" /></Button>
+                )}
+              </div>
+            )}
+            {hasFilter && (
+              <div className="flex items-center justify-between px-1 text-xs text-muted-foreground">
+                <span>{filteredTrips.length} resultado(s) · inclui concluídas</span>
+                <button type="button" onClick={clearFilters} className="font-medium text-primary">Limpar filtro</button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Área principal: carregando, vazio, filtro, ou lista normal */}
         {isLoading ? (
           <div className="text-center py-12 text-muted-foreground">Carregando...</div>
         ) : trips.length === 0 ? (
@@ -320,6 +384,13 @@ export default function Viagens() {
               </Button>
             </CardContent>
           </Card>
+        ) : hasFilter ? (
+          // Com filtro ativo: lista única (ativas + concluídas) em ordem de data.
+          <motion.div className="space-y-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+            {filteredTrips.length === 0 ? (
+              <p className="py-12 text-center text-sm text-muted-foreground">Nenhuma viagem encontrada com esse filtro.</p>
+            ) : filteredTrips.map(renderCard)}
+          </motion.div>
         ) : (
           // Lista de cartões (ativas) + seção recolhida de "Concluídas".
           <motion.div className="space-y-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
