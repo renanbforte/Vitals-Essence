@@ -50,6 +50,18 @@ export default function Viagens() {
   const { trips, isLoading, createTrip, updateTrip } = useTrips();
   // Convites de viagem recebidos e a ação de aceitar/recusar.
   const { invitations, respond } = useTripInvitations();
+
+  // Viagens SEMPRE em ordem de data de início (acontecimento). Quem não tem
+  // data vai para o fim. Ordenação só na exibição — não altera nada no banco.
+  const sortedTrips = useMemo(() => {
+    return [...(trips as any[])].sort((a, b) => {
+      const da = a.start_date || '', db = b.start_date || '';
+      if (!da && !db) return 0;
+      if (!da) return 1;
+      if (!db) return -1;
+      return da < db ? -1 : da > db ? 1 : 0;
+    });
+  }, [trips]);
   // Controla se o formulário "Nova Viagem" está aberto.
   const [showNew, setShowNew] = useState(false);
   // Guarda o que o usuário digita no formulário de nova viagem.
@@ -229,7 +241,7 @@ export default function Viagens() {
         ) : (
           // Lista de cartões: um por viagem. Clicar abre os detalhes da viagem.
           <motion.div className="space-y-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-            {trips.map((trip: any) => {
+            {sortedTrips.map((trip: any) => {
               const status = getStatus(trip.status);
               const coverPublicUrl = coverUrls[trip.id] || null;
               return (
