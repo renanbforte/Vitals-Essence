@@ -30,7 +30,7 @@ function parseLocalDate(dateStr: string): Date {
 }
 
 import { motion } from 'framer-motion';
-import { Plus, Plane, MapPin, Calendar, ArrowLeft, DollarSign, Bell, Check, X, Map as MapIcon } from 'lucide-react';
+import { Plus, Plane, MapPin, Calendar, ArrowLeft, DollarSign, Bell, Check, X, Map as MapIcon, ChevronDown, ChevronUp, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -62,6 +62,13 @@ export default function Viagens() {
       return da < db ? -1 : da > db ? 1 : 0;
     });
   }, [trips]);
+
+  // Separa as viagens já concluídas (status "completed") das demais. As duas
+  // listas seguem em ordem de data. As concluídas vão para uma seção recolhida.
+  const activeTrips = useMemo(() => sortedTrips.filter(t => t.status !== 'completed'), [sortedTrips]);
+  const doneTrips = useMemo(() => sortedTrips.filter(t => t.status === 'completed'), [sortedTrips]);
+  // Seção "Concluídas" começa recolhida.
+  const [showDone, setShowDone] = useState(false);
   // Controla se o formulário "Nova Viagem" está aberto.
   const [showNew, setShowNew] = useState(false);
   // Guarda o que o usuário digita no formulário de nova viagem.
@@ -149,6 +156,81 @@ export default function Viagens() {
 
   // Descobre o status (rótulo e cor) de uma viagem a partir do seu código.
   const getStatus = (s: string) => TRIP_STATUSES.find(st => st.value === s) || TRIP_STATUSES[0];
+
+  // Toca no selo de status: marca a viagem como concluída ("já fui") — ou, se já
+  // estiver concluída, reabre (volta para "Planejando"). Não abre a viagem.
+  const toggleConcluida = (e: React.MouseEvent, trip: any) => {
+    e.stopPropagation();
+    updateTrip.mutate({ id: trip.id, status: trip.status === 'completed' ? 'planning' : 'completed' });
+  };
+
+  // Desenha um cartão de viagem (usado nas listas de ativas e de concluídas).
+  const renderCard = (trip: any) => {
+    const status = getStatus(trip.status);
+    const coverPublicUrl = coverUrls[trip.id] || null;
+    const isDone = trip.status === 'completed';
+    return (
+      <motion.div key={trip.id} whileTap={{ scale: 0.98 }}>
+        {/* Cartão clicável que leva para /viagens/{id} (tela de detalhes) */}
+        <div
+          className="cursor-pointer rounded-2xl overflow-hidden shadow hover:shadow-lg transition-shadow relative"
+          onClick={() => navigate(`/viagens/${trip.id}`)}
+          style={{ minHeight: 100 }}
+        >
+          {/* Fundo do cartão: usa a foto de capa se existir, senão um degradê azul */}
+          {coverPublicUrl ? (
+            <>
+              <img src={coverPublicUrl} alt={trip.name} className="absolute inset-0 w-full h-full object-cover" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/20" />
+            </>
+          ) : (
+            <div className="absolute inset-0 bg-gradient-to-br from-sky-500 to-blue-600" />
+          )}
+          {/* Conteúdo do cartão: nome, destino, status e (embaixo) datas e valor */}
+          <div className="relative p-4">
+            <div className="flex items-start justify-between mb-2">
+              <div>
+                <h3 className="font-bold text-base uppercase text-white drop-shadow">{trip.name}</h3>
+                {trip.main_destination && (
+                  <p className="text-sm text-white/80 flex items-center gap-1 mt-0.5">
+                    <MapPin className="w-3.5 h-3.5" />
+                    {trip.main_destination}
+                  </p>
+                )}
+              </div>
+              {/* Selo de status CLICÁVEL: toca para marcar como concluída / reabrir */}
+              <button
+                type="button"
+                onClick={(e) => toggleConcluida(e, trip)}
+                title={isDone ? 'Reabrir (voltar para Planejando)' : 'Marcar como concluída — já fui'}
+                className="shrink-0 transition-transform active:scale-95"
+              >
+                <Badge variant="outline" style={{ borderColor: status.color, color: status.color, background: 'rgba(0,0,0,0.4)' }} className="text-[10px] gap-1 backdrop-blur-sm">
+                  {isDone ? <CheckCircle2 className="h-3 w-3" /> : <Check className="h-3 w-3 opacity-70" />}
+                  {status.label}
+                </Badge>
+              </button>
+            </div>
+            <div className="flex items-center gap-4 text-xs text-white/70 mt-3">
+              {trip.start_date && (
+                <span className="flex items-center gap-1">
+                  <Calendar className="w-3.5 h-3.5" />
+                  {format(parseLocalDate(trip.start_date), "dd/MM/yy")}
+                  {trip.end_date && ` – ${format(parseLocalDate(trip.end_date), "dd/MM/yy")}`}
+                </span>
+              )}
+              {(trip.total_spent != null ? trip.total_spent > 0 : trip.budget > 0) && (
+                <span className="flex items-center gap-1">
+                  <DollarSign className="w-3.5 h-3.5" />
+                  {Number(trip.total_spent ?? trip.budget).toLocaleString('pt-BR', { style: 'currency', currency: trip.currency || 'BRL' })}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </motion.div>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -239,64 +321,35 @@ export default function Viagens() {
             </CardContent>
           </Card>
         ) : (
-          // Lista de cartões: um por viagem. Clicar abre os detalhes da viagem.
+          // Lista de cartões (ativas) + seção recolhida de "Concluídas".
           <motion.div className="space-y-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-            {sortedTrips.map((trip: any) => {
-              const status = getStatus(trip.status);
-              const coverPublicUrl = coverUrls[trip.id] || null;
-              return (
-                <motion.div key={trip.id} whileTap={{ scale: 0.98 }}>
-                  {/* Cartão clicável que leva para /viagens/{id} (tela de detalhes) */}
-                  <div
-                    className="cursor-pointer rounded-2xl overflow-hidden shadow hover:shadow-lg transition-shadow relative"
-                    onClick={() => navigate(`/viagens/${trip.id}`)}
-                    style={{ minHeight: 100 }}
-                  >
-                    {/* Fundo do cartão: usa a foto de capa se existir, senão um degradê azul */}
-                    {coverPublicUrl ? (
-                      <>
-                        <img src={coverPublicUrl} alt={trip.name} className="absolute inset-0 w-full h-full object-cover" />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/20" />
-                      </>
-                    ) : (
-                      <div className="absolute inset-0 bg-gradient-to-br from-sky-500 to-blue-600" />
-                    )}
-                    {/* Conteúdo do cartão: nome, destino, status e (embaixo) datas e valor */}
-                    <div className="relative p-4">
-                      <div className="flex items-start justify-between mb-2">
-                        <div>
-                          <h3 className="font-bold text-base uppercase text-white drop-shadow">{trip.name}</h3>
-                          {trip.main_destination && (
-                            <p className="text-sm text-white/80 flex items-center gap-1 mt-0.5">
-                              <MapPin className="w-3.5 h-3.5" />
-                              {trip.main_destination}
-                            </p>
-                          )}
-                        </div>
-                        <Badge variant="outline" style={{ borderColor: status.color, color: status.color, background: 'rgba(0,0,0,0.4)' }} className="text-[10px] shrink-0 backdrop-blur-sm">
-                          {status.label}
-                        </Badge>
-                      </div>
-                      <div className="flex items-center gap-4 text-xs text-white/70 mt-3">
-                        {trip.start_date && (
-                          <span className="flex items-center gap-1">
-                            <Calendar className="w-3.5 h-3.5" />
-                            {format(parseLocalDate(trip.start_date), "dd/MM/yy")}
-                            {trip.end_date && ` – ${format(parseLocalDate(trip.end_date), "dd/MM/yy")}`}
-                          </span>
-                        )}
-                        {(trip.total_spent != null ? trip.total_spent > 0 : trip.budget > 0) && (
-                          <span className="flex items-center gap-1">
-                            <DollarSign className="w-3.5 h-3.5" />
-                            {Number(trip.total_spent ?? trip.budget).toLocaleString('pt-BR', { style: 'currency', currency: trip.currency || 'BRL' })}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+            {activeTrips.map(renderCard)}
+
+            {activeTrips.length === 0 && doneTrips.length > 0 && (
+              <p className="py-6 text-center text-sm text-muted-foreground">Nenhuma viagem em aberto. As concluídas estão logo abaixo.</p>
+            )}
+
+            {/* Seção recolhida: viagens concluídas ("já fui"), em ordem de data */}
+            {doneTrips.length > 0 && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDone(v => !v)}
+                  className="flex w-full items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="flex items-center gap-2 text-sm font-semibold">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-500" /> Concluídas
+                    <span className="font-normal text-muted-foreground">({doneTrips.length})</span>
+                  </span>
+                  {showDone ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
+                </button>
+                {showDone && (
+                  <div className="mt-3 space-y-3">
+                    {doneTrips.map(renderCard)}
                   </div>
-                </motion.div>
-              );
-            })}
+                )}
+              </div>
+            )}
           </motion.div>
         )}
         </TabsContent>
