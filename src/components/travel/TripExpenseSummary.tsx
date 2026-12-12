@@ -165,6 +165,15 @@ export default function TripExpenseSummary({ expenses, flights = [], accommodati
 
   const totalItemCosts = useMemo(() => itemCosts.reduce((s, a) => s + a.total, 0), [itemCosts]);
 
+  // Combustível (gasolina) e pedágios somados de TODOS os trajetos de carro.
+  // Combustível = custo do trajeto − pedágio (o resto é a gasolina).
+  const fuelTotal = useMemo(() => destinations.reduce((s, d) => {
+    const cost = Number((d as any).cost) || 0;
+    const toll = Number((d as any).toll_cost) || 0;
+    return s + Math.max(0, cost - toll);
+  }, 0), [destinations]);
+  const tollTotal = useMemo(() => destinations.reduce((s, d) => s + (Number((d as any).toll_cost) || 0), 0), [destinations]);
+
   const totalByCategory = useMemo(() => {
     const map: Record<string, number> = {};
     expenses.forEach(e => {
@@ -337,6 +346,12 @@ export default function TripExpenseSummary({ expenses, flights = [], accommodati
                 <span>Subtotal itens</span>
                 <span>{fmt(totalItemCosts)}</span>
               </div>
+              {fuelTotal > 0 && (
+                <div className="mt-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 p-2 flex items-center justify-between text-xs">
+                  <span className="flex items-center gap-1.5">⛽ Combustível (gasolina) da viagem{tollTotal > 0 && <span className="text-muted-foreground">· 🛣️ pedágios {fmt(tollTotal)}</span>}</span>
+                  <span className="font-bold text-indigo-600 dark:text-indigo-400">{fmt(fuelTotal)}</span>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
