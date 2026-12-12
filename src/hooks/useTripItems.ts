@@ -12,6 +12,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
+import { syncTripCostAmount } from '@/lib/tripFinance';
 
 // Lista fechada de tabelas de viagem que este hook aceita (evita erros de digitacao).
 type TableName = 'trip_destinations' | 'trip_flights' | 'trip_accommodations' | 'trip_transport' | 'trip_events' | 'trip_documents' | 'trip_expenses' | 'trip_meals' | 'trip_split_participants' | 'trip_expense_splits' | 'trip_emergency';
@@ -62,6 +63,13 @@ export function useTripItems<T>(table: TableName, tripId: string) {
     mutationFn: async ({ id, ...data }: { id: string } & Record<string, any>) => {
       const { error } = await supabase.from(table).update(data).eq('id', id);
       if (error) throw error;
+      // Se o valor do custo mudou e o item está lançado no Financeiro, atualiza
+      // a saída vinculada (mantém forma de pagamento e cartão). No-op se não há vínculo.
+      if (data.cost !== undefined || data.amount !== undefined) {
+        const amount = Number(data.amount ?? data.cost) || 0;
+        const total = data.cost_mode === 'unit' ? amount * (Number(data.quantity) || 1) : amount;
+        try { await syncTripCostAmount(table, id, total); } catch { /* não bloqueia a edição */ }
+      }
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
     onError: () => toast({ title: 'Erro ao atualizar', variant: 'destructive' }),

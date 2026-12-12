@@ -538,6 +538,22 @@ export function useFinancialFlow(selectedMonth: Date) {
   const deleteTransaction = async (id: string, deleteRelated = false) => {
     if (!user) return;
 
+    // Se este lançamento veio de um custo de viagem, apagá-lo aqui também apaga o
+    // custo na viagem — e o gatilho do banco remove as parcelas no Financeiro.
+    const { data: src } = await supabase
+      .from('financial_transactions')
+      .select('trip_source_table, trip_source_id')
+      .eq('id', id)
+      .maybeSingle();
+    const srcTable = (src as any)?.trip_source_table as string | undefined;
+    const srcId = (src as any)?.trip_source_id as string | undefined;
+    if (srcTable && srcId) {
+      await supabase.from(srcTable as any).delete().eq('id', srcId);
+      toast({ title: 'Lançamento e custo da viagem excluídos' });
+      fetchTransactions();
+      return;
+    }
+
     if (deleteRelated) {
       // Descobre a qual série o lançamento pertence para apagar tudo.
       const { data: txn } = await supabase

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect, useCallback } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -7,11 +7,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Plus, Trash2, Edit2, DollarSign, Plane, Hotel, Car, CalendarDays, Navigation } from 'lucide-react';
+import { Plus, Trash2, Edit2, DollarSign, Plane, Hotel, Car, CalendarDays, Navigation, CreditCard, Loader2 } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
 import { EXPENSE_CATEGORIES, type TripExpense, type TripFlight, type TripAccommodation, type TripTransport, type TripEvent, type TripMeal, type TripDestination } from '@/types/trips';
 import { useConfirm } from '@/hooks/useConfirm';
+import { supabase } from '@/integrations/supabase/client';
+import { useToast } from '@/hooks/use-toast';
+import { launchTripCostToFinance, removeTripCostFinance, getTripFinanceLinks, type TripFinanceLink } from '@/lib/tripFinance';
+
+// Formas de pagamento oferecidas ao lançar um custo no Financeiro.
+const PAYMENT_METHODS = ['Crédito', 'Débito', 'Pix', 'Dinheiro', 'Boleto', 'Transferência'];
 
 interface ParticipantInfo {
   id: string;
@@ -37,7 +43,13 @@ interface Props {
   onUpdate: (id: string, data: Record<string, any>) => void;
   onDelete: (id: string) => void;
   onUpdateItemPaid?: (table: string, id: string, paid: boolean) => void;
+  // Vínculo com o Financeiro (lançar custos como saídas).
+  tripId?: string;
+  tripName?: string;
+  userId?: string;
 }
+
+interface CostCenterOpt { id: string; name: string; icon: string | null }
 
 function getItemCost(item: any): number {
   const cost = Number(item.cost || item.amount) || 0;
@@ -53,11 +65,90 @@ function getExpenseTotal(e: TripExpense): number {
   return mode === 'unit' ? amount * qty : amount;
 }
 
-export default function TripExpenseSummary({ expenses, flights = [], accommodations = [], transport = [], events = [], meals = [], destinations = [], budget, currency, participants = [], onAddParticipant, onCreate, onUpdate, onDelete, onUpdateItemPaid }: Props) {
+export default function TripExpenseSummary({ expenses, flights = [], accommodations = [], transport = [], events = [], meals = [], destinations = [], budget, currency, participants = [], onAddParticipant, onCreate, onUpdate, onDelete, onUpdateItemPaid, tripId, tripName, userId }: Props) {
   const confirm = useConfirm();
+  const { toast } = useToast();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, any>>({});
+
+  // --- Vínculo com o Financeiro -------------------------------------------
+  const financeEnabled = !!(tripId && userId);
+  const [links, setLinks] = useState<Map<string, TripFinanceLink>>(new Map());
+  const [costCenters, setCostCenters] = useState<CostCenterOpt[]>([]);
+  // Custo escolhido para lançar/editar no Financeiro, e o formulário do diálogo.
+  const [finItem, setFinItem] = useState<{ table: string; id: string; label: string; total: number; date?: string } | null>(null);
+  const [finForm, setFinForm] = useState<{ payment_method: string; card_bank: string; installments: number; date: string; cost_center_id: string }>({ payment_method: 'Crédito', card_bank: '', installments: 1, date: '', cost_center_id: '' });
+  const [savingFin, setSavingFin] = useState(false);
+
+  const reloadLinks = useCallback(async () => {
+    if (!tripId) return;
+    try {
+      const rows = await getTripFinanceLinks(tripId);
+      const map = new Map<string, TripFinanceLink>();
+      rows.forEach(r => map.set(`${r.sourceTable}:${r.sourceId}`, r));
+      setLinks(map);
+    } catch { /* ignore */ }
+  }, [tripId]);
+
+  useEffect(() => { reloadLinks(); }, [reloadLinks]);
+  useEffect(() => {
+    if (!userId) return;
+    supabase.from('cost_centers').select('id, name, icon').eq('user_id', userId).order('name')
+      .then(({ data }) => setCostCenters((data as any) || []));
+  }, [userId]);
+
+  const linkOf = (table: string, id: string) => links.get(`${table}:${id}`);
+
+  const openFinance = (table: string, id: string, label: string, total: number, date?: string) => {
+    const existing = linkOf(table, id);
+    setFinItem({ table, id, label, total, date });
+    setFinForm({
+      payment_method: existing?.paymentMethod || 'Crédito',
+      card_bank: existing?.cardBank || '',
+      installments: existing?.installments || 1,
+      date: (existing?.date || date || new Date().toISOString().slice(0, 10)).slice(0, 10),
+      cost_center_id: existing?.costCenterId || '',
+    });
+  };
+
+  const saveFinance = async () => {
+    if (!finItem || !tripId || !userId) return;
+    setSavingFin(true);
+    try {
+      await launchTripCostToFinance({
+        userId, tripId,
+        sourceTable: finItem.table, sourceId: finItem.id,
+        description: `${tripName ? tripName + ' — ' : ''}${finItem.label}`,
+        totalAmount: finItem.total,
+        date: finForm.date || new Date().toISOString().slice(0, 10),
+        paymentMethod: finForm.payment_method || null,
+        cardBank: finForm.card_bank.trim() || null,
+        installments: finForm.installments,
+        costCenterId: finForm.cost_center_id || null,
+      });
+      await reloadLinks();
+      toast({ title: 'Lançado no Financeiro', description: finForm.installments > 1 ? `${finForm.installments}x` : 'À vista' });
+      setFinItem(null);
+    } catch (e: any) {
+      toast({ title: 'Erro ao lançar', description: e?.message || '', variant: 'destructive' });
+    } finally {
+      setSavingFin(false);
+    }
+  };
+
+  const removeFinance = async () => {
+    if (!finItem) return;
+    setSavingFin(true);
+    try {
+      await removeTripCostFinance(finItem.table, finItem.id);
+      await reloadLinks();
+      toast({ title: 'Removido do Financeiro' });
+      setFinItem(null);
+    } finally {
+      setSavingFin(false);
+    }
+  };
 
   // Item costs by area
   const itemCosts = useMemo(() => {
@@ -176,6 +267,22 @@ export default function TripExpenseSummary({ expenses, flights = [], accommodati
 
   const costMode = form.cost_mode || 'total';
 
+  // Botão "Lançar no Financeiro" por custo (verde quando já vinculado).
+  const renderFinanceBtn = (table: string, id: string, label: string, total: number, date?: string) => {
+    if (!financeEnabled || total <= 0) return null;
+    const linked = linkOf(table, id);
+    return (
+      <Button
+        size="icon" variant="ghost"
+        className={`h-7 w-7 shrink-0 ${linked ? 'text-emerald-600 opacity-100' : 'text-muted-foreground'}`}
+        onClick={(e) => { e.stopPropagation(); openFinance(table, id, label, total, date); }}
+        title={linked ? `No Financeiro · ${linked.installments > 1 ? linked.installments + 'x' : 'à vista'}${linked.cardBank ? ' · ' + linked.cardBank : ''}` : 'Lançar no Financeiro'}
+      >
+        <CreditCard className="h-3.5 w-3.5" />
+      </Button>
+    );
+  };
+
   return (
     <div className="space-y-4">
       {/* Summary */}
@@ -285,8 +392,14 @@ export default function TripExpenseSummary({ expenses, flights = [], accommodati
                           {item.paidByName && (
                             <span className="text-[10px] text-muted-foreground">· Pago por {item.paidByName}</span>
                           )}
+                          {linkOf(item.table, item.realId) && (
+                            <Badge className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 gap-0.5"><CreditCard className="h-2.5 w-2.5" />Financeiro</Badge>
+                          )}
                         </div>
                       </div>
+                    </div>
+                    <div className="flex gap-1 shrink-0">
+                      {renderFinanceBtn(item.table, item.realId, item.label, item.total, item.date)}
                     </div>
                   </div>
                 );
@@ -321,12 +434,16 @@ export default function TripExpenseSummary({ expenses, flights = [], accommodati
                           {getPaidByName(exp) && (
                             <span className="text-[10px] text-muted-foreground">· Pago por {getPaidByName(exp)}</span>
                           )}
+                          {linkOf('trip_expenses', exp.id) && (
+                            <Badge className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 gap-0.5"><CreditCard className="h-2.5 w-2.5" />Financeiro</Badge>
+                          )}
                         </div>
                       </div>
                     </div>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(exp)}><Edit2 className="w-3.5 h-3.5" /></Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={async () => { if (await confirm({ description: 'Excluir este gasto?', confirmText: 'Excluir', destructive: true })) onDelete(exp.id); }}><Trash2 className="w-3.5 h-3.5" /></Button>
+                    <div className="flex gap-1 shrink-0">
+                      {renderFinanceBtn('trip_expenses', exp.id, exp.item, total, exp.expense_date || undefined)}
+                      <Button size="icon" variant="ghost" className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => openEdit(exp)}><Edit2 className="w-3.5 h-3.5" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive opacity-0 group-hover:opacity-100 transition-opacity" onClick={async () => { if (await confirm({ description: 'Excluir este gasto? (remove também do Financeiro, se lançado)', confirmText: 'Excluir', destructive: true })) onDelete(exp.id); }}><Trash2 className="w-3.5 h-3.5" /></Button>
                     </div>
                   </div>
                 );
@@ -417,6 +534,74 @@ export default function TripExpenseSummary({ expenses, flights = [], accommodati
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowForm(false)}>Cancelar</Button>
             <Button onClick={handleSave} disabled={!form.item} className="bg-sky-500 hover:bg-sky-600">{editingId ? 'Salvar' : 'Adicionar'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Lançar/editar um custo no Financeiro (forma de pagamento, cartão, parcelas) */}
+      <Dialog open={!!finItem} onOpenChange={(o) => { if (!o) setFinItem(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><CreditCard className="w-5 h-5 text-emerald-500" /> Financeiro</DialogTitle>
+          </DialogHeader>
+          {finItem && (
+            <div className="space-y-3">
+              <div className="rounded-lg bg-muted/50 p-3">
+                <p className="text-sm font-medium truncate">{finItem.label}</p>
+                <p className="text-lg font-bold">{fmt(finItem.total)}</p>
+              </div>
+              <div>
+                <Label className="text-xs">Forma de pagamento</Label>
+                <Select value={finForm.payment_method} onValueChange={v => setFinForm(f => ({ ...f, payment_method: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{PAYMENT_METHODS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label className="text-xs">Cartão / Banco</Label>
+                  <Input value={finForm.card_bank} onChange={e => setFinForm(f => ({ ...f, card_bank: e.target.value }))} placeholder="Ex.: Nubank" />
+                </div>
+                <div>
+                  <Label className="text-xs">Parcelas</Label>
+                  <Select value={String(finForm.installments)} onValueChange={v => setFinForm(f => ({ ...f, installments: Number(v) }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: 12 }, (_, i) => i + 1).map(n => <SelectItem key={n} value={String(n)}>{n === 1 ? 'À vista' : `${n}x`}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              {finForm.installments > 1 && (
+                <p className="text-[11px] text-muted-foreground">{finForm.installments}x de ~{fmt(finItem.total / finForm.installments)} — uma por mês a partir da data.</p>
+              )}
+              <div>
+                <Label className="text-xs">{finForm.installments > 1 ? '1ª parcela (data)' : 'Data'}</Label>
+                <Input type="date" value={finForm.date} onChange={e => setFinForm(f => ({ ...f, date: e.target.value }))} />
+              </div>
+              {costCenters.length > 0 && (
+                <div>
+                  <Label className="text-xs">Categoria (centro de custo)</Label>
+                  <Select value={finForm.cost_center_id || '__none__'} onValueChange={v => setFinForm(f => ({ ...f, cost_center_id: v === '__none__' ? '' : v }))}>
+                    <SelectTrigger><SelectValue placeholder="Opcional" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">Sem categoria</SelectItem>
+                      {costCenters.map(c => <SelectItem key={c.id} value={c.id}>{c.icon ? c.icon + ' ' : ''}{c.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <p className="text-[11px] text-muted-foreground">A saída aparece no Financeiro e fica vinculada: apagar aqui ou lá remove nos dois lados.</p>
+            </div>
+          )}
+          <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
+            <Button onClick={saveFinance} disabled={savingFin} className="w-full gap-2 bg-emerald-500 hover:bg-emerald-600">
+              {savingFin ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
+              {finItem && linkOf(finItem.table, finItem.id) ? 'Atualizar no Financeiro' : 'Lançar no Financeiro'}
+            </Button>
+            {finItem && linkOf(finItem.table, finItem.id) && (
+              <Button variant="outline" onClick={removeFinance} disabled={savingFin} className="w-full text-destructive">Remover do Financeiro</Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

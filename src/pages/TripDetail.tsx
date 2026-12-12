@@ -610,6 +610,9 @@ export default function TripDetail() {
             {/* Resumo de despesas: soma tudo, compara com o orçamento e permite
                 marcar itens como pagos */}
             <TripExpenseSummary
+              tripId={tripId!}
+              tripName={trip.name}
+              userId={user?.id}
               expenses={expenses.items}
               flights={flights.items}
               accommodations={accommodations.items}
