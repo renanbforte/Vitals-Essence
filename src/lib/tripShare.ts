@@ -194,7 +194,8 @@ export function buildRoteiroItems(d: TripShareData): RoteiroItem[] {
   });
   // Alimentação / Mercado
   d.meals.forEach(me => {
-    push('alimentacao', 'Alimentação / Mercado', me.id, me.meal_date, me.title, me.description || undefined);
+    const sub = (me as any).address ? shortPlace((me as any).address) : (me.description || undefined);
+    push('alimentacao', 'Alimentação / Mercado', me.id, me.meal_date, me.title, sub);
   });
 
   return out;

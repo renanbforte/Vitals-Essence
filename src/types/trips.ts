@@ -211,6 +211,7 @@ export interface TripMeal {
   user_id: string;
   title: string;
   description: string | null;
+  address: string | null;
   meal_date: string | null;
   cost: number;
   cost_mode: string;

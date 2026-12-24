@@ -605,6 +605,7 @@ export default function TripDetail() {
               fields={[
                 { key: 'title', label: 'Descrição *', required: true },
                 { key: 'description', label: 'Detalhes', type: 'textarea' },
+                { key: 'address', label: 'Endereço (restaurante/mercado)', type: 'location' },
                 { key: 'meal_date', label: 'Data', type: 'date' },
                 { key: 'contact', label: 'Contato' },
                 { key: 'email', label: 'Email' },
@@ -618,6 +619,7 @@ export default function TripDetail() {
                 <div>
                   <p className="font-medium text-sm">{item.title}</p>
                   {item.description && <p className="text-xs text-muted-foreground line-clamp-1">{item.description}</p>}
+                  {(item as any).address && <AddressNav address={(item as any).address} className="mt-0.5" />}
                   {item.meal_date && <p className="text-xs text-muted-foreground">{dayMode ? dayLabel(item.meal_date) : format(new Date(item.meal_date), "dd/MM/yy")}</p>}
                   {(item.cost ?? 0) > 0 && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{getTotal(item).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}</p>}
                 </div>
