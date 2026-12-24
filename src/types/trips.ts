@@ -6,6 +6,9 @@ export interface Trip {
   shopping_session_id: string | null;
   start_date: string | null;
   end_date: string | null;
+  // "dates" = com datas reais; "days" = sem data, organizada por Dia 1, Dia 2...
+  date_mode?: string | null;
+  duration_days?: number | null;
   status: string;
   budget: number;
   currency: string;

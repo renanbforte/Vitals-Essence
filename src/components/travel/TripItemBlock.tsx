@@ -11,6 +11,7 @@ import { LocationAutocomplete } from '@/components/ui/location-autocomplete';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useConfirm } from '@/hooks/useConfirm';
+import { dayNumber, timeOf, dayToDate } from '@/lib/tripDates';
 import { toast } from 'sonner';
 
 interface PaidByOption {
@@ -48,13 +49,15 @@ interface Props {
   onUpdate: (id: string, data: Record<string, any>) => void;
   onDelete: (id: string) => void;
   renderItem: (item: any) => ReactNode;
+  // Modo "sem data": os campos de data viram "Dia N" (+ hora).
+  dayMode?: boolean;
 }
 
 const _IGNORED_KEYS = ['id', 'trip_id', 'user_id', 'created_at', 'updated_at', 'order_index'];
 
 const COST_KEYS = ['cost', 'amount'];
 
-export default function TripItemBlock({ title, sectionImage, color, items, fields, tripId, parentType, paidByOptions = [], onAddParticipant, onCreate, onUpdate, onDelete, renderItem }: Props) {
+export default function TripItemBlock({ title, sectionImage, color, items, fields, tripId, parentType, paidByOptions = [], onAddParticipant, onCreate, onUpdate, onDelete, renderItem, dayMode = false }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -518,6 +521,26 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
                         <p className="text-xs text-emerald-600 flex items-center gap-1">
                           <Upload className="w-3 h-3" /> Arquivo anexado
                         </p>
+                      )}
+                    </div>
+                  ) : dayMode && (field.type === 'date' || field.type === 'datetime-local') ? (
+                    // Modo "sem data": informa o dia (1, 2, 3...) e, se tiver hora, o horário.
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">Dia</span>
+                        <Input
+                          type="number" min={1} placeholder="Nº"
+                          className="pl-10"
+                          value={dayNumber(form[field.key]) ?? ''}
+                          onChange={e => { const n = Number(e.target.value); setForm(f => ({ ...f, [field.key]: n ? dayToDate(n, field.type === 'datetime-local' ? timeOf(f[field.key]) : '') : '' })); }}
+                        />
+                      </div>
+                      {field.type === 'datetime-local' && (
+                        <Input
+                          type="time" className="w-28"
+                          value={timeOf(form[field.key])}
+                          onChange={e => setForm(f => ({ ...f, [field.key]: dayToDate(dayNumber(f[field.key]) || 1, e.target.value) }))}
+                        />
                       )}
                     </div>
                   ) : (

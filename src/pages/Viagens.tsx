@@ -166,11 +166,14 @@ export default function Viagens() {
   // descobrir a posição no mapa (pelo link do Google Maps ou pelo destino).
   const handleCreate = async () => {
     const point = await resolveLocation(form.main_destination, form.maps_url);
+    const isDays = (form as any).date_mode === 'days';
     createTrip.mutate({
       name: form.name,
       main_destination: form.main_destination || undefined,
-      start_date: form.start_date || undefined,
-      end_date: form.end_date || undefined,
+      start_date: isDays ? null : (form.start_date || undefined),
+      end_date: isDays ? null : (form.end_date || undefined),
+      date_mode: isDays ? 'days' : 'dates',
+      duration_days: isDays ? (Number((form as any).duration_days) || null) : null,
       budget: form.budget ? Number(form.budget) : undefined,
       maps_url: form.maps_url || null,
       lat: point?.lat ?? null,
@@ -241,7 +244,12 @@ export default function Viagens() {
               </button>
             </div>
             <div className="flex items-center gap-4 text-xs text-white/70 mt-3">
-              {trip.start_date && (
+              {trip.date_mode === 'days' ? (
+                <span className="flex items-center gap-1">
+                  <Calendar className="w-3.5 h-3.5" />
+                  {trip.duration_days ? `${trip.duration_days} dia(s)` : 'Sem data'} · a definir
+                </span>
+              ) : trip.start_date && (
                 <span className="flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5" />
                   {format(parseLocalDate(trip.start_date), "dd/MM/yy")}
@@ -456,15 +464,33 @@ export default function Viagens() {
               <Label>Destino principal</Label>
               <LocationAutocomplete placeholder="Ex: Santiago, Chile" value={form.main_destination} onChange={v => setForm(f => ({ ...f, main_destination: v }))} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>Ida</Label>
-                <Input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} />
+            <div>
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 mb-2">
+                {([['dates', 'Com datas'], ['days', 'Sem data (dias)']] as const).map(([m, rotulo]) => (
+                  <button key={m} type="button" onClick={() => setForm(f => ({ ...f, date_mode: m } as any))}
+                    className={`rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${((form as any).date_mode || 'dates') === m ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}>
+                    {rotulo}
+                  </button>
+                ))}
               </div>
-              <div>
-                <Label>Volta</Label>
-                <Input type="date" value={form.end_date} onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))} />
-              </div>
+              {((form as any).date_mode || 'dates') === 'days' ? (
+                <div>
+                  <Label>Duração (dias)</Label>
+                  <Input type="number" min={1} placeholder="Ex.: 5" value={(form as any).duration_days || ''} onChange={e => setForm(f => ({ ...f, duration_days: e.target.value } as any))} />
+                  <p className="mt-1 text-[11px] text-muted-foreground">Ainda sem data? Planeje por Dia 1, Dia 2… Depois é só colocar a data e o app converte tudo.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label>Ida</Label>
+                    <Input type="date" value={form.start_date} onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))} />
+                  </div>
+                  <div>
+                    <Label>Volta</Label>
+                    <Input type="date" value={form.end_date} onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))} />
+                  </div>
+                </div>
+              )}
             </div>
             <div>
               <Label>Orçamento previsto (R$)</Label>

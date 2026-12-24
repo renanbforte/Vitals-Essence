@@ -27,27 +27,51 @@ import {
 } from '@/lib/travelEstimate';
 import { AddressNav } from './AddressNav';
 import { useConfirm } from '@/hooks/useConfirm';
+import { dayLabel, timeOf, dayNumber, dayToDate } from '@/lib/tripDates';
 
 interface Props {
   sectionImage: string;
   items: TripDestination[];
+  dayMode?: boolean;
   onCreate: (data: Record<string, any>) => void;
   onUpdate: (id: string, data: Record<string, any>) => void;
   onDelete: (id: string) => void;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
-const fmtDT = (dt: string | null) => {
-  const d = parseLocalDateTime(dt);
-  return d ? format(d, "dd/MM HH:mm") : '';
-};
-const fmtHora = (dt: string | null) => {
-  const d = parseLocalDateTime(dt);
-  return d ? format(d, "HH:mm") : '';
-};
 
-export default function TripDestinations({ sectionImage, items, onCreate, onUpdate, onDelete }: Props) {
+export default function TripDestinations({ sectionImage, items, dayMode = false, onCreate, onUpdate, onDelete }: Props) {
   const confirm = useConfirm();
+  // "dd/MM HH:mm" (com data) OU "Dia N · HH:mm" (sem data).
+  const fmtDT = (dt: string | null) => {
+    if (!dt) return '';
+    if (dayMode) return dayLabel(dt);
+    const d = parseLocalDateTime(dt);
+    return d ? format(d, "dd/MM HH:mm") : '';
+  };
+  const fmtHora = (dt: string | null) => {
+    if (!dt) return '';
+    if (dayMode) return timeOf(dt) || dayLabel(dt, false);
+    const d = parseLocalDateTime(dt);
+    return d ? format(d, "HH:mm") : '';
+  };
+
+  // Campo de horário: datetime-local (com data) OU "Dia N + hora" (sem data).
+  const renderWhen = (value: string, onChange: (v: string) => void) => (
+    dayMode ? (
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">Dia</span>
+          <Input type="number" min={1} placeholder="Nº" className="pl-10" value={dayNumber(value) ?? ''}
+            onChange={(e) => { const n = Number(e.target.value); onChange(n ? dayToDate(n, timeOf(value)) : ''); }} />
+        </div>
+        <Input type="time" className="w-28" value={timeOf(value)}
+          onChange={(e) => onChange(dayToDate(dayNumber(value) || 1, e.target.value))} />
+      </div>
+    ) : (
+      <Input type="datetime-local" value={value} onChange={(e) => onChange(e.target.value)} />
+    )
+  );
 
   // Mostra os trajetos SEMPRE em ordem de data (saída). Quem não tem data vai
   // para o fim. A ordenação é só na exibição — não altera os dados salvos.
@@ -431,16 +455,16 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <Label className="text-[11px] text-muted-foreground">Saída</Label>
-                    <Input type="datetime-local" value={departTime} onChange={(e) => setDepartTime(e.target.value)} />
+                    {renderWhen(departTime, setDepartTime)}
                   </div>
                   <div>
                     <Label className="text-[11px] text-muted-foreground">Chegada</Label>
-                    <Input type="datetime-local" value={arriveTime} onChange={(e) => setArriveTime(e.target.value)} />
+                    {renderWhen(arriveTime, setArriveTime)}
                   </div>
                 </div>
               ) : anchor === 'depart' ? (
                 <>
-                  <Input type="datetime-local" value={departTime} onChange={(e) => setDepartTime(e.target.value)} />
+                  {renderWhen(departTime, setDepartTime)}
                   {departTime && (
                     durationMin != null ? (
                       <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:bg-sky-950/40 dark:text-sky-300">Chega aproximadamente <b>{fmtDT(computedArrive)}</b>.</p>
@@ -451,7 +475,7 @@ export default function TripDestinations({ sectionImage, items, onCreate, onUpda
                 </>
               ) : (
                 <>
-                  <Input type="datetime-local" value={arriveTime} onChange={(e) => setArriveTime(e.target.value)} />
+                  {renderWhen(arriveTime, setArriveTime)}
                   {arriveTime && (
                     durationMin != null ? (
                       <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:bg-sky-950/40 dark:text-sky-300">Precisa sair aproximadamente <b>{fmtDT(computedDepart)}</b>.</p>

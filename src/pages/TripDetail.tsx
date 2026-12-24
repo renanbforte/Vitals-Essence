@@ -57,6 +57,7 @@ import { ShareTripDialog } from '@/components/travel/ShareTripDialog';
 import { useConfirm } from '@/hooks/useConfirm';
 import TripRecommendations from '@/components/travel/TripRecommendations';
 import { shiftDateStr, daysBetweenYmd } from '@/lib/shiftDate';
+import { isDayMode, dayLabel, timeOf, DAY_BASE } from '@/lib/tripDates';
 import { toast } from 'sonner';
 
 // Imagens ilustrativas de cada seção de itens e a capa padrão da viagem.
@@ -78,6 +79,8 @@ export default function TripDetail() {
   // Ações de atualizar/excluir viagem e a viagem atual (encontrada pelo id).
   const { trips, updateTrip, deleteTrip } = useTrips();
   const trip = trips.find((t: any) => t.id === tripId);
+  // Viagem "sem data": organizada por Dia 1, Dia 2... (date_mode = 'days').
+  const dayMode = isDayMode(trip);
 
   // Cada linha abaixo carrega uma categoria de itens da viagem do banco.
   // Cada uma já traz a lista (items) e as ações de criar/editar/remover.
@@ -200,6 +203,7 @@ export default function TripDetail() {
     setTripForm({
       name: trip.name, main_destination: trip.main_destination || '',
       start_date: trip.start_date || '', end_date: trip.end_date || '',
+      date_mode: trip.date_mode || 'dates', duration_days: trip.duration_days || '',
       budget: trip.budget || 0, currency: trip.currency || 'BRL', status: trip.status, notes: trip.notes || '',
     });
     setEditTrip(true);
@@ -238,33 +242,69 @@ export default function TripDetail() {
     events.items.some((e: any) => e.event_date) ||
     meals.items.some((m: any) => m.meal_date);
 
-  // Salva as alterações da viagem. Se a DATA DE INÍCIO mudou, oferece deslocar
-  // junto tudo que está dentro da viagem pela mesma diferença de dias.
+  // Salva as alterações da viagem, tratando também a troca entre "com datas" e
+  // "só dias", e deslocando o conteúdo datado quando a data de início muda.
   const saveTrip = async () => {
-    const oldStart = (trip.start_date || '').slice(0, 10);
-    const newStart = (tripForm.start_date || '').slice(0, 10);
-    const delta = (oldStart && newStart) ? daysBetweenYmd(oldStart, newStart) : 0;
-
+    const wasDay = trip.date_mode === 'days';
+    const nowDay = tripForm.date_mode === 'days';
     const payload: Record<string, any> = { ...tripForm };
-    // Mudou a ida e a volta ficou igual à anterior? Desloca a volta junto
-    // (mantém a duração da viagem).
-    if (delta !== 0 && tripForm.end_date && (tripForm.end_date || '').slice(0, 10) === (trip.end_date || '').slice(0, 10)) {
-      payload.end_date = shiftDateStr(tripForm.end_date, delta);
+    let shiftDelta = 0;
+    let needAsk = false;
+
+    if (nowDay) {
+      // Vira (ou continua) "sem data": organizada por dias, sem datas reais.
+      payload.date_mode = 'days';
+      payload.start_date = null;
+      payload.end_date = null;
+      payload.duration_days = Number(tripForm.duration_days) || null;
+      if (!wasDay) {
+        // Datas → dias: re-ancora tudo (Dia 1 = antiga ida).
+        const oldStart = (trip.start_date || '').slice(0, 10);
+        if (oldStart) shiftDelta = daysBetweenYmd(oldStart, DAY_BASE);
+      }
+    } else {
+      // Vira (ou continua) "com datas".
+      payload.date_mode = 'dates';
+      payload.duration_days = null;
+      const newStart = (tripForm.start_date || '').slice(0, 10);
+      if (wasDay) {
+        // Dias → datas: converte Dia N em datas reais a partir da nova ida.
+        if (newStart) shiftDelta = daysBetweenYmd(DAY_BASE, newStart);
+        if (!tripForm.end_date && trip.duration_days && newStart) {
+          payload.end_date = shiftDateStr(newStart, trip.duration_days - 1);
+        }
+      } else {
+        // Continua em datas: deslocamento normal se a ida mudou.
+        const oldStart = (trip.start_date || '').slice(0, 10);
+        const d = (oldStart && newStart) ? daysBetweenYmd(oldStart, newStart) : 0;
+        if (d !== 0) {
+          shiftDelta = d;
+          needAsk = true;
+          if (tripForm.end_date && (tripForm.end_date || '').slice(0, 10) === (trip.end_date || '').slice(0, 10)) {
+            payload.end_date = shiftDateStr(tripForm.end_date, d);
+          }
+        }
+      }
     }
+
     updateTrip.mutate({ id: trip.id, ...payload });
     setEditTrip(false);
 
-    // Oferece ajustar o cronograma/itens só quando faz sentido.
-    if (delta !== 0 && hasDatedItems()) {
-      const ok = await confirm({
-        title: 'Ajustar o restante da viagem?',
-        description: `Você moveu a data de início em ${delta > 0 ? '+' : ''}${delta} dia(s). Deslocar também o cronograma, voos, hospedagens, trajetos e tudo que tem data pela mesma diferença (mantendo horários e a ordem)?`,
-        confirmText: 'Sim, ajustar tudo',
-        cancelText: 'Só a viagem',
-      });
-      if (ok) {
-        const n = await shiftAllTripDates(delta);
-        toast.success(`Datas ajustadas — ${n} item(ns) movido(s) em ${delta > 0 ? '+' : ''}${delta} dia(s).`);
+    if (shiftDelta !== 0 && hasDatedItems()) {
+      // Troca de modo (datas↔dias) ajusta sempre; só pergunta quando continua em
+      // datas e a pessoa apenas moveu a ida.
+      let doShift = true;
+      if (needAsk) {
+        doShift = await confirm({
+          title: 'Ajustar o restante da viagem?',
+          description: `Você moveu a data de início em ${shiftDelta > 0 ? '+' : ''}${shiftDelta} dia(s). Deslocar também o cronograma, voos, hospedagens, trajetos e tudo que tem data pela mesma diferença (mantendo horários e a ordem)?`,
+          confirmText: 'Sim, ajustar tudo',
+          cancelText: 'Só a viagem',
+        });
+      }
+      if (doShift) {
+        const n = await shiftAllTripDates(shiftDelta);
+        if (needAsk) toast.success(`Datas ajustadas — ${n} item(ns) movido(s).`);
       }
     }
   };
@@ -327,7 +367,11 @@ export default function TripDetail() {
               <p className="text-white/80 text-sm flex items-center gap-1 drop-shadow"><MapPin className="w-3.5 h-3.5" />{trip.main_destination}</p>
             )}
             <div className="flex flex-wrap gap-4 mt-3 text-white/70 text-xs">
-              {trip.start_date && (
+              {dayMode ? (
+                <span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" />
+                  {trip.duration_days ? `${trip.duration_days} dia(s)` : 'Sem data'} · sem data definida
+                </span>
+              ) : trip.start_date && (
                 <span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5" />
                   {format(new Date(trip.start_date), "dd/MM/yy")}{trip.end_date && ` – ${format(new Date(trip.end_date), "dd/MM/yy")}`}
                 </span>
@@ -363,6 +407,7 @@ export default function TripDetail() {
             <TripDestinations
               sectionImage={imgDestinos}
               items={destinations.items}
+              dayMode={dayMode}
               onCreate={destinations.create.mutate}
               onUpdate={(id, data) => destinations.update.mutate({ id, ...data })}
               onDelete={destinations.remove.mutate}
@@ -371,7 +416,7 @@ export default function TripDetail() {
             {/* Voos: ida e volta, companhia, horários, localizador e custo */}
             <TripItemBlock
               title="Voos" sectionImage={imgVoos} color="blue"
-              tripId={tripId!} parentType="flight"
+              tripId={tripId!} parentType="flight" dayMode={dayMode}
               items={flights.items} onCreate={flights.create.mutate}
               onUpdate={(id, data) => flights.update.mutate({ id, ...data })}
               onDelete={flights.remove.mutate}
@@ -412,7 +457,7 @@ export default function TripDetail() {
                     <p className="font-medium text-sm">{item.airline} {item.flight_code}</p>
                   </div>
                   <p className="text-xs text-muted-foreground">{item.origin} → {item.destination}</p>
-                  {item.departure_date && <p className="text-xs text-muted-foreground">{format(parseLocal(item.departure_date), "dd/MM HH:mm")}{item.arrival_date && ` → ${format(parseLocal(item.arrival_date), "dd/MM HH:mm")}`}</p>}
+                  {item.departure_date && <p className="text-xs text-muted-foreground">{dayMode ? dayLabel(item.departure_date) : format(parseLocal(item.departure_date), "dd/MM HH:mm")}{item.arrival_date && ` → ${dayMode ? dayLabel(item.arrival_date) : format(parseLocal(item.arrival_date), "dd/MM HH:mm")}`}</p>}
                   {(item.cost ?? 0) > 0 && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{getTotal(item).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}</p>}
                 </div>
               )}
@@ -421,7 +466,7 @@ export default function TripDetail() {
             {/* Hospedagens: hotéis/estadias com check-in, check-out e reserva */}
             <TripItemBlock
               title="Hospedagens" sectionImage={imgHospedagem} color="amber"
-              tripId={tripId!} parentType="accommodation"
+              tripId={tripId!} parentType="accommodation" dayMode={dayMode}
               items={accommodations.items} onCreate={accommodations.create.mutate}
               onUpdate={(id, data) => accommodations.update.mutate({ id, ...data })}
               onDelete={accommodations.remove.mutate}
@@ -445,7 +490,7 @@ export default function TripDetail() {
                 <div>
                   <p className="font-medium text-sm">{item.name}</p>
                   <AddressNav address={item.address || item.name} className="mt-0.5" />
-                  {item.checkin_date && <p className="text-xs text-muted-foreground">Check-in: {format(parseLocal(item.checkin_date), "dd/MM HH:mm")}{item.checkout_date && ` · Check-out: ${format(parseLocal(item.checkout_date), "dd/MM HH:mm")}`}</p>}
+                  {item.checkin_date && <p className="text-xs text-muted-foreground">Check-in: {dayMode ? dayLabel(item.checkin_date) : format(parseLocal(item.checkin_date), "dd/MM HH:mm")}{item.checkout_date && ` · Check-out: ${dayMode ? dayLabel(item.checkout_date) : format(parseLocal(item.checkout_date), "dd/MM HH:mm")}`}</p>}
                   {(item.contact || (item as any).email) && <p className="text-xs text-muted-foreground">{item.contact}{item.contact && (item as any).email && ' · '}{(item as any).email}</p>}
                   {(item.cost ?? 0) > 0 && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{getTotal(item).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}</p>}
                 </div>
@@ -455,7 +500,7 @@ export default function TripDetail() {
             {/* Transporte local: carros, transfers, trem, metrô, Uber, etc. */}
             <TripItemBlock
               title="Transporte Local" sectionImage={imgTransporte} color="emerald"
-              tripId={tripId!} parentType="transport"
+              tripId={tripId!} parentType="transport" dayMode={dayMode}
               items={transport.items} onCreate={transport.create.mutate}
               onUpdate={(id, data) => transport.update.mutate({ id, ...data })}
               onDelete={transport.remove.mutate}
@@ -483,7 +528,7 @@ export default function TripDetail() {
                 <div>
                   <p className="font-medium text-sm capitalize">{item.transport_type}</p>
                   <p className="text-xs text-muted-foreground">{item.pickup_location} {item.dropoff_location && `→ ${item.dropoff_location}`}</p>
-                  {item.start_date && <p className="text-xs text-muted-foreground">{format(parseLocal(item.start_date), "dd/MM HH:mm")}{item.end_date && ` → ${format(parseLocal(item.end_date), "dd/MM HH:mm")}`}</p>}
+                  {item.start_date && <p className="text-xs text-muted-foreground">{dayMode ? dayLabel(item.start_date) : format(parseLocal(item.start_date), "dd/MM HH:mm")}{item.end_date && ` → ${dayMode ? dayLabel(item.end_date) : format(parseLocal(item.end_date), "dd/MM HH:mm")}`}</p>}
                   {(item.cost ?? 0) > 0 && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{getTotal(item).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}</p>}
                 </div>
               )}
@@ -492,7 +537,7 @@ export default function TripDetail() {
             {/* Programação/Agenda: passeios e compromissos, com prioridade e horário */}
             <TripItemBlock
               title="Programação / Agenda" sectionImage={imgAgenda} color="violet"
-              tripId={tripId!} parentType="event"
+              tripId={tripId!} parentType="event" dayMode={dayMode}
               items={events.items} onCreate={events.create.mutate}
               onUpdate={(id, data) => events.update.mutate({ id, ...data })}
               onDelete={events.remove.mutate}
@@ -524,8 +569,8 @@ export default function TripDetail() {
                     <p className="font-medium text-sm">{item.title}</p>
                     {item.event_date && (
                       <p className="text-xs text-muted-foreground">
-                        {format(parseLocal(item.event_date), "dd/MM HH:mm")}
-                        {item.event_end && ` → ${format(parseLocal(item.event_end), "HH:mm")}`}
+                        {dayMode ? dayLabel(item.event_date) : format(parseLocal(item.event_date), "dd/MM HH:mm")}
+                        {item.event_end && ` → ${dayMode ? (timeOf(item.event_end) || dayLabel(item.event_end)) : format(parseLocal(item.event_end), "HH:mm")}`}
                         {durMin != null && durMin > 0 && ` · ${formatDuration(durMin)}`}
                         {item.location && ` · ${item.location}`}
                       </p>
@@ -540,7 +585,7 @@ export default function TripDetail() {
             {/* Alimentação/Mercado: refeições e compras, com data e custo */}
             <TripItemBlock
               title="Alimentação / Mercado" sectionImage={imgAlimentacao} color="rose"
-              tripId={tripId!} parentType="meal"
+              tripId={tripId!} parentType="meal" dayMode={dayMode}
               items={meals.items} onCreate={meals.create.mutate}
               onUpdate={(id, data) => meals.update.mutate({ id, ...data })}
               onDelete={meals.remove.mutate}
@@ -560,7 +605,7 @@ export default function TripDetail() {
                 <div>
                   <p className="font-medium text-sm">{item.title}</p>
                   {item.description && <p className="text-xs text-muted-foreground line-clamp-1">{item.description}</p>}
-                  {item.meal_date && <p className="text-xs text-muted-foreground">{format(new Date(item.meal_date), "dd/MM/yy")}</p>}
+                  {item.meal_date && <p className="text-xs text-muted-foreground">{dayMode ? dayLabel(item.meal_date) : format(new Date(item.meal_date), "dd/MM/yy")}</p>}
                   {(item.cost ?? 0) > 0 && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{getTotal(item).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}</p>}
                 </div>
               )}
@@ -634,6 +679,7 @@ export default function TripDetail() {
               events={events.items}
               transport={transport.items}
               destinations={destinations.items}
+              dayMode={dayMode}
               onAddAddress={(data) => events.create.mutate(data)}
             />
           </TabsContent>
@@ -721,9 +767,28 @@ export default function TripDetail() {
           <div className="space-y-3">
             <div><Label>Nome</Label><Input value={tripForm.name || ''} onChange={e => setTripForm((f: any) => ({ ...f, name: e.target.value }))} /></div>
             <div><Label>Destino</Label><Input value={tripForm.main_destination || ''} onChange={e => setTripForm((f: any) => ({ ...f, main_destination: e.target.value }))} /></div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>Ida</Label><Input type="date" value={tripForm.start_date || ''} onChange={e => setTripForm((f: any) => ({ ...f, start_date: e.target.value }))} /></div>
-              <div><Label>Volta</Label><Input type="date" value={tripForm.end_date || ''} onChange={e => setTripForm((f: any) => ({ ...f, end_date: e.target.value }))} /></div>
+            {/* Com datas reais OU só por duração em dias (viagem ainda sem data) */}
+            <div>
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 mb-2">
+                {([['dates', 'Com datas'], ['days', 'Sem data (dias)']] as const).map(([m, rotulo]) => (
+                  <button key={m} type="button" onClick={() => setTripForm((f: any) => ({ ...f, date_mode: m }))}
+                    className={`rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${(tripForm.date_mode || 'dates') === m ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}>
+                    {rotulo}
+                  </button>
+                ))}
+              </div>
+              {(tripForm.date_mode || 'dates') === 'days' ? (
+                <div>
+                  <Label>Duração (dias)</Label>
+                  <Input type="number" min={1} placeholder="Ex.: 5" value={tripForm.duration_days || ''} onChange={e => setTripForm((f: any) => ({ ...f, duration_days: e.target.value }))} />
+                  <p className="mt-1 text-[11px] text-muted-foreground">Sem data definida: a viagem se organiza por Dia 1, Dia 2… Quando tiver a data, troque para “Com datas” e o app converte tudo automaticamente.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div><Label>Ida</Label><Input type="date" value={tripForm.start_date || ''} onChange={e => setTripForm((f: any) => ({ ...f, start_date: e.target.value }))} /></div>
+                  <div><Label>Volta</Label><Input type="date" value={tripForm.end_date || ''} onChange={e => setTripForm((f: any) => ({ ...f, end_date: e.target.value }))} /></div>
+                </div>
+              )}
             </div>
             <div><Label>Orçamento</Label><Input type="number" value={tripForm.budget || ''} onChange={e => setTripForm((f: any) => ({ ...f, budget: Number(e.target.value) }))} /></div>
             <div>

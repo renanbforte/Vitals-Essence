@@ -16,6 +16,7 @@ import { Plane, Hotel, CalendarDays, Car, MapPin, Plus, Navigation } from 'lucid
 import { format } from 'date-fns';
 import type { TripFlight, TripAccommodation, TripEvent, TripTransport, TripDestination } from '@/types/trips';
 import { transportModeInfo, formatDuration } from '@/lib/travelEstimate';
+import { dayLabel } from '@/lib/tripDates';
 import { AddressNav } from './AddressNav';
 
 // Converte um texto de data (ex: "2026-07-28T14:30") em uma data no fuso local,
@@ -44,6 +45,7 @@ interface Props {
   events: TripEvent[];
   transport: TripTransport[];
   destinations: TripDestination[];
+  dayMode?: boolean;
   // Adiciona um endereço à linha do tempo (gravado como um "evento" com local e data).
   onAddAddress?: (data: { title: string; location: string; event_date: string }) => void;
 }
@@ -57,10 +59,18 @@ interface TimelineItem {
   address?: string;   // endereço navegável (abre Waze/Google Maps)
 }
 
-export default function TripTimeline({ flights, accommodations, events, transport, destinations, onAddAddress }: Props) {
+export default function TripTimeline({ flights, accommodations, events, transport, destinations, dayMode = false, onAddAddress }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [addr, setAddr] = useState('');
   const [nome, setNome] = useState('');
+
+  // Mostra "Dia N · HH:mm" (sem data) ou a data real.
+  const whenLabel = (d: Date) => {
+    const p = (n: number) => String(n).padStart(2, '0');
+    const ymd = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+    return dayMode ? dayLabel(`${ymd}T${hm}`) : format(d, "dd/MM/yy HH:mm");
+  };
   const [quando, setQuando] = useState(agoraLocal());
 
   // Monta a lista única de itens da linha do tempo e ordena por data.
@@ -140,7 +150,7 @@ export default function TripTimeline({ flights, accommodations, events, transpor
                       <Icon className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 pt-1.5">
-                      <p className="text-xs font-medium text-muted-foreground">{format(item.date, "dd/MM/yy HH:mm")}</p>
+                      <p className="text-xs font-medium text-muted-foreground">{whenLabel(item.date)}</p>
                       <p className="text-sm font-medium">{item.title}</p>
                       {item.subtitle && <p className="truncate text-xs text-muted-foreground">{item.subtitle}</p>}
                       {item.address && <AddressNav address={item.address} className="mt-0.5 max-w-[240px]" />}
