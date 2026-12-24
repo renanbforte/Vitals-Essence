@@ -254,12 +254,15 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
         data.paid_by_external_id = item.paid_by_external_id ?? null;
         return;
       }
-      data[f.key] = item[f.key] ?? '';
+      // Valores vazios vão como null (colunas de data/numero rejeitam "").
+      const v = item[f.key];
+      data[f.key] = (v === '' || v == null) ? null : v;
     });
     if (hasCostField) {
       data.cost_mode = item.cost_mode || 'total';
       data.quantity = item.quantity || 1;
     }
+    if (optionsEnabled) data.is_option = !!item.is_option;
     onCreate(data);
   };
 
