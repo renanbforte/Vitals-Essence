@@ -94,6 +94,7 @@ export interface TripFlight {
   notes: string | null;
   order_index: number;
   created_at: string;
+  is_option?: boolean;
 }
 
 export interface TripAccommodation {
@@ -115,6 +116,7 @@ export interface TripAccommodation {
   notes: string | null;
   order_index: number;
   created_at: string;
+  is_option?: boolean;
 }
 
 export interface TripTransport {
@@ -135,6 +137,7 @@ export interface TripTransport {
   notes: string | null;
   order_index: number;
   created_at: string;
+  is_option?: boolean;
 }
 
 export interface TripEvent {

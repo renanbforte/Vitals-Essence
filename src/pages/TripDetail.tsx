@@ -161,7 +161,10 @@ export default function TripDetail() {
   // transporte, eventos e alimentação.
   const totalSpent = useMemo(() => {
     const expTotal = expenses.items.reduce((s, e) => s + getTotal(e), 0);
-    const itemTotal = [...flights.items, ...accommodations.items, ...transport.items, ...events.items, ...meals.items, ...destinations.items].reduce((s, i) => s + getTotal(i), 0);
+    // Opções (alternativas não escolhidas) não contam no custo.
+    const itemTotal = [...flights.items, ...accommodations.items, ...transport.items, ...events.items, ...meals.items, ...destinations.items]
+      .filter((i: any) => !i.is_option)
+      .reduce((s, i) => s + getTotal(i), 0);
     return expTotal + itemTotal;
   }, [expenses.items, flights.items, accommodations.items, transport.items, events.items, meals.items, destinations.items]);
 
@@ -416,7 +419,7 @@ export default function TripDetail() {
             {/* Voos: ida e volta, companhia, horários, localizador e custo */}
             <TripItemBlock
               title="Voos" sectionImage={imgVoos} color="blue"
-              tripId={tripId!} parentType="flight" dayMode={dayMode}
+              tripId={tripId!} parentType="flight" dayMode={dayMode} optionsEnabled
               items={flights.items} onCreate={flights.create.mutate}
               onUpdate={(id, data) => flights.update.mutate({ id, ...data })}
               onDelete={flights.remove.mutate}
@@ -466,7 +469,7 @@ export default function TripDetail() {
             {/* Hospedagens: hotéis/estadias com check-in, check-out e reserva */}
             <TripItemBlock
               title="Hospedagens" sectionImage={imgHospedagem} color="amber"
-              tripId={tripId!} parentType="accommodation" dayMode={dayMode}
+              tripId={tripId!} parentType="accommodation" dayMode={dayMode} optionsEnabled
               items={accommodations.items} onCreate={accommodations.create.mutate}
               onUpdate={(id, data) => accommodations.update.mutate({ id, ...data })}
               onDelete={accommodations.remove.mutate}
@@ -500,7 +503,7 @@ export default function TripDetail() {
             {/* Transporte local: carros, transfers, trem, metrô, Uber, etc. */}
             <TripItemBlock
               title="Transporte Local" sectionImage={imgTransporte} color="emerald"
-              tripId={tripId!} parentType="transport" dayMode={dayMode}
+              tripId={tripId!} parentType="transport" dayMode={dayMode} optionsEnabled
               items={transport.items} onCreate={transport.create.mutate}
               onUpdate={(id, data) => transport.update.mutate({ id, ...data })}
               onDelete={transport.remove.mutate}

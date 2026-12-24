@@ -174,16 +174,19 @@ export default function TripExpenseSplit({ tripId, expenses, flights = [], accom
     });
     // Flights
     flights.forEach(f => {
+      if ((f as any).is_option) return;
       const cost = getItemCost(f);
       if (cost > 0) items.push({ id: f.id, label: `${f.airline || ''} ${f.flight_code || ''}`.trim() || 'Voo', area: 'Voo', total: cost, split_enabled: (f as any).split_enabled || false, isExpense: false });
     });
     // Accommodations
     accommodations.forEach(a => {
+      if ((a as any).is_option) return;
       const cost = getItemCost(a);
       if (cost > 0) items.push({ id: a.id, label: a.name, area: 'Hospedagem', total: cost, split_enabled: (a as any).split_enabled || false, isExpense: false });
     });
     // Transport
     transport.forEach(t => {
+      if ((t as any).is_option) return;
       const cost = getItemCost(t);
       if (cost > 0) items.push({ id: t.id, label: `${t.transport_type} ${t.pickup_location || ''}`.trim(), area: 'Transporte', total: cost, split_enabled: (t as any).split_enabled || false, isExpense: false });
     });

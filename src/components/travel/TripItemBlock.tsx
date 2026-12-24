@@ -1,5 +1,5 @@
 import { useState, useRef, ReactNode, useEffect } from 'react';
-import { Plus, Trash2, Edit2, ExternalLink, ChevronDown, ChevronUp, Copy, Upload, Loader2, FileDown, Paperclip, Image, X } from 'lucide-react';
+import { Plus, Trash2, Edit2, ExternalLink, ChevronDown, ChevronUp, Copy, Upload, Loader2, FileDown, Paperclip, Image, X, Check } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Badge } from '@/components/ui/badge';
 import { LocationAutocomplete } from '@/components/ui/location-autocomplete';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -51,13 +53,15 @@ interface Props {
   renderItem: (item: any) => ReactNode;
   // Modo "sem data": os campos de data viram "Dia N" (+ hora).
   dayMode?: boolean;
+  // Permite marcar itens como "opção" (alternativa ainda não escolhida).
+  optionsEnabled?: boolean;
 }
 
 const _IGNORED_KEYS = ['id', 'trip_id', 'user_id', 'created_at', 'updated_at', 'order_index'];
 
 const COST_KEYS = ['cost', 'amount'];
 
-export default function TripItemBlock({ title, sectionImage, color, items, fields, tripId, parentType, paidByOptions = [], onAddParticipant, onCreate, onUpdate, onDelete, renderItem, dayMode = false }: Props) {
+export default function TripItemBlock({ title, sectionImage, color, items, fields, tripId, parentType, paidByOptions = [], onAddParticipant, onCreate, onUpdate, onDelete, renderItem, dayMode = false, optionsEnabled = false }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -167,7 +171,7 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
   };
 
   const openNew = () => {
-    setForm(hasCostField ? { cost_mode: 'total', quantity: 1 } : {});
+    setForm({ ...(hasCostField ? { cost_mode: 'total', quantity: 1 } : {}), ...(optionsEnabled ? { is_option: false } : {}) });
     setEditingId(null);
     setShowForm(true);
   };
@@ -192,6 +196,7 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
       data.cost_mode = item.cost_mode || 'total';
       data.quantity = item.quantity || 1;
     }
+    if (optionsEnabled) data.is_option = !!item.is_option;
     setForm(data);
     setEditingId(item.id);
     setShowForm(true);
@@ -337,9 +342,12 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
             {items.length === 0 ? (
               <p className="text-xs text-muted-foreground text-center py-4">Nenhum item. Clique + para adicionar.</p>
             ) : items.map(item => (
-              <div key={item.id} className="bg-muted/30 rounded-lg p-3 group">
+              <div key={item.id} className={`rounded-lg p-3 group ${item.is_option ? 'border border-dashed border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/20' : 'bg-muted/30'}`}>
                 <div className="flex items-center justify-between">
                   <div className="flex-1 min-w-0">
+                    {optionsEnabled && item.is_option && (
+                      <Badge className="mb-1 bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 text-[10px]">Opção · não confirmada</Badge>
+                    )}
                     {renderItem(item)}
                     {(item.link || item.map_link || item.location_link) && (
                       <a
@@ -354,6 +362,11 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
                       </a>
                     )}
                   </div>
+                  {optionsEnabled && item.is_option && (
+                    <Button size="sm" variant="outline" className="h-7 shrink-0 gap-1 border-amber-400 text-xs text-amber-700 dark:text-amber-300" onClick={() => onUpdate(item.id, { is_option: false })} title="Escolher esta opção (confirmar)">
+                      <Check className="w-3.5 h-3.5" /> Escolher
+                    </Button>
+                  )}
                   <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                     {item.file_url && (
                       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => downloadFile(item.file_url)} title="Baixar arquivo">
@@ -553,6 +566,17 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
                 </div>
               );
             })}
+
+            {/* Marcar como opção (alternativa que ainda não foi escolhida) */}
+            {optionsEnabled && (
+              <div className="flex items-center justify-between rounded-lg border border-dashed border-border p-2.5">
+                <div>
+                  <p className="text-sm font-medium">É uma opção?</p>
+                  <p className="text-[11px] text-muted-foreground">Alternativa que você está considerando — não conta no custo nem na timeline até escolher.</p>
+                </div>
+                <Switch checked={!!form.is_option} onCheckedChange={(v) => setForm(f => ({ ...f, is_option: v }))} />
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowForm(false)}>Cancelar</Button>

@@ -65,7 +65,11 @@ function getExpenseTotal(e: TripExpense): number {
   return mode === 'unit' ? amount * qty : amount;
 }
 
-export default function TripExpenseSummary({ expenses, flights = [], accommodations = [], transport = [], events = [], meals = [], destinations = [], budget, currency, participants = [], onAddParticipant, onCreate, onUpdate, onDelete, onUpdateItemPaid, tripId, tripName, userId }: Props) {
+export default function TripExpenseSummary({ expenses, flights: flightsAll = [], accommodations: accommodationsAll = [], transport: transportAll = [], events = [], meals = [], destinations = [], budget, currency, participants = [], onAddParticipant, onCreate, onUpdate, onDelete, onUpdateItemPaid, tripId, tripName, userId }: Props) {
+  // Opções (alternativas ainda não escolhidas) não entram nos custos.
+  const flights = flightsAll.filter(f => !(f as any).is_option);
+  const accommodations = accommodationsAll.filter(a => !(a as any).is_option);
+  const transport = transportAll.filter(t => !(t as any).is_option);
   const confirm = useConfirm();
   const { toast } = useToast();
   const [showForm, setShowForm] = useState(false);

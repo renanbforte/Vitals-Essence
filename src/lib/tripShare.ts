@@ -158,14 +158,16 @@ export function buildRoteiroItems(d: TripShareData): RoteiroItem[] {
     const subtitle = (dest.origin && dest.destination) ? `${m.label}${tempo}${chega}`.trim() : undefined;
     push('destinos', 'Destinos', dest.id, quando, title, subtitle);
   });
-  // Voos
+  // Voos (opções não escolhidas ficam de fora)
   d.flights.forEach(f => {
+    if ((f as any).is_option) return;
     const title = `${f.airline || ''} ${f.flight_code || ''}`.trim() || 'Voo';
     const subtitle = `${f.origin || ''}${f.destination ? ` → ${f.destination}` : ''}`.trim() || undefined;
     push('voos', 'Voos', f.id, f.departure_date, title, subtitle);
   });
   // Hospedagens (check-in e check-out; se não tiver datas, uma linha só)
   d.accommodations.forEach(a => {
+    if ((a as any).is_option) return;
     const end = a.address ? shortPlace(a.address) : undefined;
     if (a.checkin_date || a.checkout_date) {
       if (a.checkin_date) push('hospedagens', 'Hospedagens', `${a.id}:in`, a.checkin_date, `Check-in · ${a.name}`, end);
@@ -176,6 +178,7 @@ export function buildRoteiroItems(d: TripShareData): RoteiroItem[] {
   });
   // Transporte Local
   d.transport.forEach(t => {
+    if ((t as any).is_option) return;
     const subtitle = `${t.pickup_location ? shortPlace(t.pickup_location) : ''}${t.dropoff_location ? ` → ${shortPlace(t.dropoff_location)}` : ''}`.trim() || undefined;
     push('transporte', 'Transporte Local', t.id, t.start_date, t.transport_type, subtitle);
   });

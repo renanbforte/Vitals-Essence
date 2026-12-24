@@ -77,10 +77,13 @@ export default function TripTimeline({ flights, accommodations, events, transpor
   const items = useMemo(() => {
     const all: TimelineItem[] = [];
 
+    // Opções (alternativas não escolhidas) não entram na linha do tempo.
     flights.forEach(f => {
+      if ((f as any).is_option) return;
       if (f.departure_date) all.push({ id: f.id, date: parseLocal(f.departure_date), type: 'flight', title: `${f.airline || ''} ${f.flight_code || ''}`.trim() || 'Voo', subtitle: `${f.origin || ''} → ${f.destination || ''}` });
     });
     accommodations.forEach(a => {
+      if ((a as any).is_option) return;
       if (a.checkin_date) all.push({ id: a.id + '-in', date: parseLocal(a.checkin_date), type: 'accommodation', title: `Check-in: ${a.name}`, address: a.address || undefined });
       if (a.checkout_date) all.push({ id: a.id + '-out', date: parseLocal(a.checkout_date), type: 'accommodation', title: `Check-out: ${a.name}`, address: a.address || undefined });
     });
@@ -94,6 +97,7 @@ export default function TripTimeline({ flights, accommodations, events, transpor
       all.push({ id: e.id, date: parseLocal(e.event_date), type: 'event', title: e.title, subtitle: sub, address: e.location || undefined });
     });
     transport.forEach(t => {
+      if ((t as any).is_option) return;
       if (t.start_date) all.push({ id: t.id, date: parseLocal(t.start_date), type: 'transport', title: t.transport_type, subtitle: `${t.pickup_location || ''}${t.dropoff_location ? ` → ${t.dropoff_location}` : ''}`, address: t.dropoff_location || t.pickup_location || undefined });
     });
     // Destinos: trajetos (origem → destino) e lugares com data entram na linha do tempo.
