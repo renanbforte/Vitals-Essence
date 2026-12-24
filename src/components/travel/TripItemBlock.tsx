@@ -14,6 +14,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useConfirm } from '@/hooks/useConfirm';
 import { dayNumber, timeOf, dayToDate } from '@/lib/tripDates';
+import { daysBetweenYmd } from '@/lib/shiftDate';
 import { toast } from 'sonner';
 
 interface PaidByOption {
@@ -57,13 +58,19 @@ interface Props {
   optionsEnabled?: boolean;
   // Par de campos que podem ser invertidos (ex.: ['origin','destination']).
   swapFields?: [string, string];
+  // Rótulos do modo "por unidade" (ex.: 'Por diária' / 'Noites' no hotel).
+  costUnitModeLabel?: string;
+  costQtyLabel?: string;
+  // Dois campos de data para calcular a quantidade automaticamente (ex.: noites
+  // entre check-in e check-out).
+  autoQtyFrom?: [string, string];
 }
 
 const _IGNORED_KEYS = ['id', 'trip_id', 'user_id', 'created_at', 'updated_at', 'order_index'];
 
 const COST_KEYS = ['cost', 'amount'];
 
-export default function TripItemBlock({ title, sectionImage, color, items, fields, tripId, parentType, paidByOptions = [], onAddParticipant, onCreate, onUpdate, onDelete, renderItem, dayMode = false, optionsEnabled = false, swapFields }: Props) {
+export default function TripItemBlock({ title, sectionImage, color, items, fields, tripId, parentType, paidByOptions = [], onAddParticipant, onCreate, onUpdate, onDelete, renderItem, dayMode = false, optionsEnabled = false, swapFields, costUnitModeLabel = 'Valor unitário', costQtyLabel = 'Qtd', autoQtyFrom }: Props) {
   // Troca os valores dos dois campos do par (ex.: origem ↔ destino).
   const swapTwo = () => {
     if (!swapFields) return;
@@ -274,8 +281,18 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
     onCreate(data);
   };
 
+  // Quantas "unidades" dar dos dois campos de data (ex.: noites do hotel).
+  const autoQty = (): number | null => {
+    if (!autoQtyFrom) return null;
+    const [a, b] = autoQtyFrom;
+    if (!form[a] || !form[b]) return null;
+    const n = daysBetweenYmd(String(form[a]).slice(0, 10), String(form[b]).slice(0, 10));
+    return n > 0 ? n : null;
+  };
+
   const renderCostFields = (costKey: string) => {
     const costMode = form.cost_mode || 'total';
+    const sugerido = autoQty();
     return (
       <div className="space-y-2">
         <div className="flex gap-1 bg-muted rounded-lg p-1">
@@ -288,15 +305,15 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
           </button>
           <button
             type="button"
-            onClick={() => setForm(f => ({ ...f, cost_mode: 'unit', quantity: f.quantity || 1 }))}
+            onClick={() => setForm(f => ({ ...f, cost_mode: 'unit', quantity: autoQty() ?? f.quantity ?? 1 }))}
             className={`flex-1 text-xs py-1.5 px-3 rounded-md transition-colors ${costMode === 'unit' ? 'bg-background shadow-sm font-medium' : 'text-muted-foreground'}`}
           >
-            Valor unitário
+            {costUnitModeLabel}
           </button>
         </div>
         <div className="flex gap-2">
           <div className="flex-1">
-            <Label className="text-xs">{costMode === 'unit' ? 'Valor unitário' : 'Valor total'}</Label>
+            <Label className="text-xs">{costMode === 'unit' ? costUnitModeLabel : 'Valor total'}</Label>
             <Input
               type="number"
               value={form[costKey] || ''}
@@ -305,7 +322,7 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
           </div>
           {costMode === 'unit' && (
             <div className="w-24">
-              <Label className="text-xs">Qtd</Label>
+              <Label className="text-xs">{costQtyLabel}</Label>
               <Input
                 type="number"
                 min={1}
@@ -315,6 +332,11 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
             </div>
           )}
         </div>
+        {costMode === 'unit' && sugerido != null && Number(form.quantity) !== sugerido && (
+          <button type="button" onClick={() => setForm(f => ({ ...f, quantity: sugerido }))} className="text-[11px] text-sky-600 hover:underline dark:text-sky-400">
+            Usar {sugerido} {costQtyLabel.toLowerCase()} (do check-in ao check-out)
+          </button>
+        )}
         {costMode === 'unit' && form[costKey] > 0 && (
           <p className="text-xs text-muted-foreground">
             Total: {((Number(form[costKey]) || 0) * (Number(form.quantity) || 1)).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}

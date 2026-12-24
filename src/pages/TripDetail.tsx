@@ -472,6 +472,7 @@ export default function TripDetail() {
             <TripItemBlock
               title="Hospedagens" sectionImage={imgHospedagem} color="amber"
               tripId={tripId!} parentType="accommodation" dayMode={dayMode} optionsEnabled
+              costUnitModeLabel="Por diária" costQtyLabel="Noites" autoQtyFrom={['checkin_date', 'checkout_date']}
               items={accommodations.items} onCreate={accommodations.create.mutate}
               onUpdate={(id, data) => accommodations.update.mutate({ id, ...data })}
               onDelete={accommodations.remove.mutate}
@@ -497,7 +498,12 @@ export default function TripDetail() {
                   <AddressNav address={item.address || item.name} className="mt-0.5" />
                   {item.checkin_date && <p className="text-xs text-muted-foreground">Check-in: {dayMode ? dayLabel(item.checkin_date) : format(parseLocal(item.checkin_date), "dd/MM HH:mm")}{item.checkout_date && ` · Check-out: ${dayMode ? dayLabel(item.checkout_date) : format(parseLocal(item.checkout_date), "dd/MM HH:mm")}`}</p>}
                   {(item.contact || (item as any).email) && <p className="text-xs text-muted-foreground">{item.contact}{item.contact && (item as any).email && ' · '}{(item as any).email}</p>}
-                  {(item.cost ?? 0) > 0 && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{getTotal(item).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}</p>}
+                  {(item.cost ?? 0) > 0 && (
+                    <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      {getTotal(item).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}
+                      {(item as any).cost_mode === 'unit' && <span className="font-normal text-muted-foreground"> · {Number(item.cost).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}/noite × {Number((item as any).quantity) || 1} noite(s)</span>}
+                    </p>
+                  )}
                 </div>
               )}
             />
