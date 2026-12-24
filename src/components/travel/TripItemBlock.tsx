@@ -1,5 +1,5 @@
 import { useState, useRef, ReactNode, useEffect } from 'react';
-import { Plus, Trash2, Edit2, ExternalLink, ChevronDown, ChevronUp, Copy, Upload, Loader2, FileDown, Paperclip, Image, X, Check } from 'lucide-react';
+import { Plus, Trash2, Edit2, ExternalLink, ChevronDown, ChevronUp, Copy, Upload, Loader2, FileDown, Paperclip, Image, X, Check, ArrowUpDown } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -55,13 +55,21 @@ interface Props {
   dayMode?: boolean;
   // Permite marcar itens como "opção" (alternativa ainda não escolhida).
   optionsEnabled?: boolean;
+  // Par de campos que podem ser invertidos (ex.: ['origin','destination']).
+  swapFields?: [string, string];
 }
 
 const _IGNORED_KEYS = ['id', 'trip_id', 'user_id', 'created_at', 'updated_at', 'order_index'];
 
 const COST_KEYS = ['cost', 'amount'];
 
-export default function TripItemBlock({ title, sectionImage, color, items, fields, tripId, parentType, paidByOptions = [], onAddParticipant, onCreate, onUpdate, onDelete, renderItem, dayMode = false, optionsEnabled = false }: Props) {
+export default function TripItemBlock({ title, sectionImage, color, items, fields, tripId, parentType, paidByOptions = [], onAddParticipant, onCreate, onUpdate, onDelete, renderItem, dayMode = false, optionsEnabled = false, swapFields }: Props) {
+  // Troca os valores dos dois campos do par (ex.: origem ↔ destino).
+  const swapTwo = () => {
+    if (!swapFields) return;
+    const [a, b] = swapFields;
+    setForm(f => ({ ...f, [a]: f[b] ?? '', [b]: f[a] ?? '' }));
+  };
   const [expanded, setExpanded] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -581,6 +589,14 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
                       value={form[field.key] || ''}
                       onChange={e => setForm(f => ({ ...f, [field.key]: field.type === 'number' ? Number(e.target.value) : e.target.value }))}
                     />
+                  )}
+                  {/* Botão "Inverter" logo após o 1º campo do par (ex.: origem) */}
+                  {swapFields && field.key === swapFields[0] && (
+                    <div className="mt-2 flex justify-center">
+                      <Button type="button" variant="ghost" size="sm" className="h-7 gap-1.5 text-xs text-muted-foreground" onClick={swapTwo} title="Trocar os dois">
+                        <ArrowUpDown className="h-3.5 w-3.5" /> Inverter
+                      </Button>
+                    </div>
                   )}
                 </div>
               );

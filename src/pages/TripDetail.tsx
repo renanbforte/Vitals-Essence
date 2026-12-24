@@ -419,7 +419,7 @@ export default function TripDetail() {
             {/* Voos: ida e volta, companhia, horários, localizador e custo */}
             <TripItemBlock
               title="Voos" sectionImage={imgVoos} color="blue"
-              tripId={tripId!} parentType="flight" dayMode={dayMode} optionsEnabled
+              tripId={tripId!} parentType="flight" dayMode={dayMode} optionsEnabled swapFields={['origin', 'destination']}
               items={flights.items} onCreate={flights.create.mutate}
               onUpdate={(id, data) => flights.update.mutate({ id, ...data })}
               onDelete={flights.remove.mutate}
@@ -505,7 +505,7 @@ export default function TripDetail() {
             {/* Transporte local: carros, transfers, trem, metrô, Uber, etc. */}
             <TripItemBlock
               title="Transporte Local" sectionImage={imgTransporte} color="emerald"
-              tripId={tripId!} parentType="transport" dayMode={dayMode} optionsEnabled
+              tripId={tripId!} parentType="transport" dayMode={dayMode} optionsEnabled swapFields={['pickup_location', 'dropoff_location']}
               items={transport.items} onCreate={transport.create.mutate}
               onUpdate={(id, data) => transport.update.mutate({ id, ...data })}
               onDelete={transport.remove.mutate}
