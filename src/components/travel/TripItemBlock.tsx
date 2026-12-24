@@ -24,7 +24,7 @@ interface PaidByOption {
 interface FieldDef {
   key: string;
   label: string;
-  type?: 'text' | 'number' | 'date' | 'datetime-local' | 'url' | 'textarea' | 'select' | 'location' | 'file' | 'paid_by';
+  type?: 'text' | 'number' | 'date' | 'datetime-local' | 'url' | 'textarea' | 'select' | 'location' | 'file' | 'paid_by' | 'duration';
   required?: boolean;
   options?: { value: string; label: string }[];
   accept?: string;
@@ -535,6 +535,22 @@ export default function TripItemBlock({ title, sectionImage, color, items, field
                           <Upload className="w-3 h-3" /> Arquivo anexado
                         </p>
                       )}
+                    </div>
+                  ) : field.type === 'duration' ? (
+                    // Duração (horas + minutos) — útil quando não se sabe o horário.
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <Input type="number" min={0} placeholder="0" className="pr-8"
+                          value={Math.floor((Number(form[field.key]) || 0) / 60) || ''}
+                          onChange={e => { const h = Math.max(0, Number(e.target.value) || 0); const min = (Number(form[field.key]) || 0) % 60; setForm(f => ({ ...f, [field.key]: h * 60 + min })); }} />
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">h</span>
+                      </div>
+                      <div className="relative flex-1">
+                        <Input type="number" min={0} max={59} placeholder="0" className="pr-10"
+                          value={(Number(form[field.key]) || 0) % 60 || ''}
+                          onChange={e => { const m = Math.min(59, Math.max(0, Number(e.target.value) || 0)); const h = Math.floor((Number(form[field.key]) || 0) / 60); setForm(f => ({ ...f, [field.key]: h * 60 + m })); }} />
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">min</span>
+                      </div>
                     </div>
                   ) : dayMode && (field.type === 'date' || field.type === 'datetime-local') ? (
                     // Modo "sem data": informa o dia (1, 2, 3...) e, se tiver hora, o horário.

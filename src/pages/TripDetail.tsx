@@ -434,6 +434,7 @@ export default function TripDetail() {
                 { key: 'destination', label: 'Destino (aeroporto/cidade)', type: 'location' },
                 { key: 'departure_date', label: 'Saída', type: 'datetime-local' },
                 { key: 'arrival_date', label: 'Chegada', type: 'datetime-local' },
+                { key: 'duration_min', label: 'Duração do voo (se não souber o horário)', type: 'duration' },
                 { key: 'terminal', label: 'Terminal' },
                 { key: 'gate', label: 'Portão' },
                 { key: 'baggage', label: 'Bagagem' },
@@ -461,6 +462,7 @@ export default function TripDetail() {
                   </div>
                   <p className="text-xs text-muted-foreground">{item.origin} → {item.destination}</p>
                   {item.departure_date && <p className="text-xs text-muted-foreground">{dayMode ? dayLabel(item.departure_date) : format(parseLocal(item.departure_date), "dd/MM HH:mm")}{item.arrival_date && ` → ${dayMode ? dayLabel(item.arrival_date) : format(parseLocal(item.arrival_date), "dd/MM HH:mm")}`}</p>}
+                  {!item.departure_date && (item as any).duration_min ? <p className="text-xs text-muted-foreground">⏱️ ≈ {formatDuration((item as any).duration_min)} de voo</p> : null}
                   {(item.cost ?? 0) > 0 && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{getTotal(item).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}</p>}
                 </div>
               )}
@@ -516,6 +518,7 @@ export default function TripDetail() {
                 ]},
                 { key: 'start_date', label: 'Data/hora início', type: 'datetime-local' },
                 { key: 'end_date', label: 'Data/hora fim', type: 'datetime-local' },
+                { key: 'duration_min', label: 'Duração (se não souber o horário)', type: 'duration' },
                 { key: 'pickup_location', label: 'Local de partida', type: 'location' },
                 { key: 'dropoff_location', label: 'Local de chegada', type: 'location' },
                 { key: 'booking_code', label: 'Reserva' },
@@ -532,6 +535,7 @@ export default function TripDetail() {
                   <p className="font-medium text-sm capitalize">{item.transport_type}</p>
                   <p className="text-xs text-muted-foreground">{item.pickup_location} {item.dropoff_location && `→ ${item.dropoff_location}`}</p>
                   {item.start_date && <p className="text-xs text-muted-foreground">{dayMode ? dayLabel(item.start_date) : format(parseLocal(item.start_date), "dd/MM HH:mm")}{item.end_date && ` → ${dayMode ? dayLabel(item.end_date) : format(parseLocal(item.end_date), "dd/MM HH:mm")}`}</p>}
+                  {!item.start_date && (item as any).duration_min ? <p className="text-xs text-muted-foreground">⏱️ ≈ {formatDuration((item as any).duration_min)}</p> : null}
                   {(item.cost ?? 0) > 0 && <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{getTotal(item).toLocaleString('pt-BR', { style: 'currency', currency: item.currency || 'BRL' })}</p>}
                 </div>
               )}
