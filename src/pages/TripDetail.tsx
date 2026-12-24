@@ -56,6 +56,7 @@ import { AddressNav } from '@/components/travel/AddressNav';
 import { ShareTripDialog } from '@/components/travel/ShareTripDialog';
 import { useConfirm } from '@/hooks/useConfirm';
 import TripRecommendations from '@/components/travel/TripRecommendations';
+import { shiftDateStr, daysBetweenYmd } from '@/lib/shiftDate';
 import { toast } from 'sonner';
 
 // Imagens ilustrativas de cada seção de itens e a capa padrão da viagem.
@@ -204,10 +205,68 @@ export default function TripDetail() {
     setEditTrip(true);
   };
 
-  // Salva as alterações da viagem e fecha o formulário.
-  const saveTrip = () => {
-    updateTrip.mutate({ id: trip.id, ...tripForm });
+  // Desloca TODAS as datas de dentro da viagem em `delta` dias, mantendo a
+  // posição relativa (quem estava no 3º dia continua no 3º dia) e o horário.
+  const shiftAllTripDates = async (delta: number) => {
+    const groups: { items: any[]; update: any; fields: string[] }[] = [
+      { items: destinations.items, update: destinations.update, fields: ['depart_at', 'arrive_at', 'start_date', 'end_date'] },
+      { items: flights.items, update: flights.update, fields: ['departure_date', 'arrival_date'] },
+      { items: accommodations.items, update: accommodations.update, fields: ['checkin_date', 'checkout_date'] },
+      { items: transport.items, update: transport.update, fields: ['start_date', 'end_date'] },
+      { items: events.items, update: events.update, fields: ['event_date', 'event_end'] },
+      { items: meals.items, update: meals.update, fields: ['meal_date'] },
+    ];
+    let count = 0;
+    for (const g of groups) {
+      for (const it of g.items) {
+        const payload: Record<string, any> = {};
+        for (const f of g.fields) {
+          if (it[f]) payload[f] = shiftDateStr(it[f], delta);
+        }
+        if (Object.keys(payload).length) { await g.update.mutateAsync({ id: it.id, ...payload }); count++; }
+      }
+    }
+    return count;
+  };
+
+  // Verdadeiro se há algum item com data que possa ser deslocado.
+  const hasDatedItems = () =>
+    destinations.items.some((d: any) => d.depart_at || d.arrive_at || d.start_date) ||
+    flights.items.some((f: any) => f.departure_date || f.arrival_date) ||
+    accommodations.items.some((a: any) => a.checkin_date || a.checkout_date) ||
+    transport.items.some((t: any) => t.start_date || t.end_date) ||
+    events.items.some((e: any) => e.event_date) ||
+    meals.items.some((m: any) => m.meal_date);
+
+  // Salva as alterações da viagem. Se a DATA DE INÍCIO mudou, oferece deslocar
+  // junto tudo que está dentro da viagem pela mesma diferença de dias.
+  const saveTrip = async () => {
+    const oldStart = (trip.start_date || '').slice(0, 10);
+    const newStart = (tripForm.start_date || '').slice(0, 10);
+    const delta = (oldStart && newStart) ? daysBetweenYmd(oldStart, newStart) : 0;
+
+    const payload: Record<string, any> = { ...tripForm };
+    // Mudou a ida e a volta ficou igual à anterior? Desloca a volta junto
+    // (mantém a duração da viagem).
+    if (delta !== 0 && tripForm.end_date && (tripForm.end_date || '').slice(0, 10) === (trip.end_date || '').slice(0, 10)) {
+      payload.end_date = shiftDateStr(tripForm.end_date, delta);
+    }
+    updateTrip.mutate({ id: trip.id, ...payload });
     setEditTrip(false);
+
+    // Oferece ajustar o cronograma/itens só quando faz sentido.
+    if (delta !== 0 && hasDatedItems()) {
+      const ok = await confirm({
+        title: 'Ajustar o restante da viagem?',
+        description: `Você moveu a data de início em ${delta > 0 ? '+' : ''}${delta} dia(s). Deslocar também o cronograma, voos, hospedagens, trajetos e tudo que tem data pela mesma diferença (mantendo horários e a ordem)?`,
+        confirmText: 'Sim, ajustar tudo',
+        cancelText: 'Só a viagem',
+      });
+      if (ok) {
+        const n = await shiftAllTripDates(delta);
+        toast.success(`Datas ajustadas — ${n} item(ns) movido(s) em ${delta > 0 ? '+' : ''}${delta} dia(s).`);
+      }
+    }
   };
 
   // Exclui a viagem (e todos os itens) após confirmação, voltando para a lista.
